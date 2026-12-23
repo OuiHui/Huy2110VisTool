@@ -1,0 +1,118 @@
+/* =========================================================================
+   RIGHT PANE: EXPRESSIONS, DIRECT DEREFERENCE & CELL INSPECTOR
+   ========================================================================= */
+.ptr-right-section {
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.ptr-right-section:last-child {
+  border-bottom: none;
+}
+
+.ptr-expr-scroll {
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.ptr-expr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ptr-expr-table th {
+  text-align: left;
+  padding: 6px 10px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  position: sticky;
+  top: 0;
+}
+
+.ptr-expr-table td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ptr-expr-table tr:hover td {
+  background: var(--bg-panel);
+}
+
+.expr-secondary { color: var(--text-secondary); }
+.expr-amber { color: var(--amber); }
+.val-col-blue { color: var(--blue); }
+.val-col-amber { color: var(--amber); }
+.val-col-green { color: var(--green); }
+.val-col-crimson { color: var(--crimson); }
+
+.ptr-deref-editor {
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ptr-deref-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ptr-hazard-box {
+  padding: 10px 12px;
+  background: var(--bg-base);
+  border-top: 1px solid var(--border);
+}
+
+.ptr-hazard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ptr-diag-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--crimson-bg);
+  border: 1px solid var(--crimson-border);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--crimson);
+  line-height: 1.45;
+}
+
+.ptr-inspector-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.ptr-kv-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.ptr-kv-key {
+  color: var(--text-muted);
+}
+
+.ptr-kv-val {
+  color: var(--text-primary);
+  text-align: right;
+  word-break: break-all;
+}

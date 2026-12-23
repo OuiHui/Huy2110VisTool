@@ -8,6 +8,7 @@ const links = [
   { to: '/kmap', label: 'K-Map' },
   { to: '/lc3', label: 'LC-3' },
   { to: '/calling-convention', label: 'Calling Convention' },
+  { to: '/pointers', label: 'Pointers' },
 ];
 
 function isActive(to: string) {

@@ -7,6 +7,7 @@ const projects = [
   { path: '/kmap', title: 'Boolean Logic & K-Maps', desc: 'Visualize different logical expressions and their simplifications using Karnaugh maps.' },
   { path: '/lc3', title: 'LC-3 Datapath', desc: 'Step through the fetch / decode / execute cycles and see control & data flow.' },
   { path: '/calling-convention', title: 'Calling Convention', desc: 'Visualize stack frames: arguments, saved R7/R5, locals, return value slot, and cleanup.' },
+  { path: '/pointers', title: 'C Pointers & Memory', desc: 'Inspect stack/heap memory, pointer aliasing, arithmetic, double pointers, and failure modes.' },
 ];
 
 const filtered = computed(() => projects);
@@ -95,7 +96,7 @@ const filtered = computed(() => projects);
 .projects-section { padding: 0 1.25rem; max-width: 1300px; margin: 0 auto; width: 100%; box-sizing: border-box; }
 .projects-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 1.25rem;
   padding: 0.25rem 0 0.75rem;
 }

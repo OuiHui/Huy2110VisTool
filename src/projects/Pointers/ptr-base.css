@@ -1,0 +1,238 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+/* =========================================================================
+   MATTE CHARCOAL ENGINEERING PALETTE (SCOPED TO .ptr-app-shell)
+   ========================================================================= */
+.ptr-app-shell {
+  --bg-base: #0f1114;
+  --bg-panel: #15181c;
+  --bg-cell: #1b1f25;
+  --bg-cell-hover: #21262e;
+  --bg-input: #0d0f12;
+  --border: #2a2f38;
+  --border-strong: #3a414d;
+
+  --text-primary: #e2e6ec;
+  --text-secondary: #86909e;
+  --text-muted: #5b6370;
+
+  --blue: #5b9bd5;
+  --blue-bg: rgba(91, 155, 213, 0.10);
+  --blue-border: rgba(91, 155, 213, 0.45);
+
+  --amber: #d99b52;
+  --amber-bg: rgba(217, 155, 82, 0.10);
+  --amber-border: rgba(217, 155, 82, 0.45);
+
+  --green: #5aa87b;
+  --green-bg: rgba(90, 168, 123, 0.10);
+  --green-border: rgba(90, 168, 123, 0.45);
+
+  --crimson: #d45d5d;
+  --crimson-bg: rgba(212, 93, 93, 0.10);
+  --crimson-border: rgba(212, 93, 93, 0.45);
+
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 56px);
+  min-height: 0;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.ptr-app-shell *,
+.ptr-app-shell *::before,
+.ptr-app-shell *::after {
+  box-sizing: border-box;
+}
+
+.ptr-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   TOP BAR
+   ========================================================================= */
+.ptr-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  min-height: 46px;
+  background-color: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ptr-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ptr-brand {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ptr-brand-accent {
+  color: var(--blue);
+}
+
+.ptr-brand-sep {
+  color: var(--text-muted);
+}
+
+.ptr-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-base);
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.ptr-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+
+.ptr-tab-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-cell);
+}
+
+.ptr-tab-btn.active {
+  background: var(--bg-cell);
+  color: var(--amber);
+  border-color: var(--border-strong);
+}
+
+.ptr-kbd-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: var(--bg-base);
+  white-space: nowrap;
+}
+
+/* =========================================================================
+   BUTTONS & INPUTS
+   ========================================================================= */
+.ptr-btn {
+  background: var(--bg-cell);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.ptr-btn:hover:not(:disabled) {
+  background: var(--bg-cell-hover);
+  border-color: var(--border-strong);
+}
+
+.ptr-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ptr-btn-amber {
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+
+.ptr-btn-amber:hover:not(:disabled) {
+  background: var(--amber-bg);
+}
+
+.ptr-btn-blue {
+  border-color: var(--blue-border);
+  color: var(--blue);
+}
+
+.ptr-btn-blue:hover:not(:disabled) {
+  background: var(--blue-bg);
+}
+
+.ptr-btn-green {
+  border-color: var(--green-border);
+  color: var(--green);
+}
+
+.ptr-btn-green:hover:not(:disabled) {
+  background: var(--green-bg);
+}
+
+.ptr-btn-crimson {
+  border-color: var(--crimson-border);
+  color: var(--crimson);
+}
+
+.ptr-btn-crimson:hover:not(:disabled) {
+  background: var(--crimson-bg);
+}
+
+.ptr-inline-input,
+.ptr-inline-select {
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 7px;
+  border-radius: 2px;
+  outline: none;
+}
+
+.ptr-inline-input {
+  width: 72px;
+}
+
+.ptr-inline-input:focus,
+.ptr-inline-select:focus {
+  border-color: var(--amber);
+}

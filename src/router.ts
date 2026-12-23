@@ -7,6 +7,7 @@ const Lc3Tool = () => import('./projects/LC3/Lc3Tool.vue');
 const Lc3CallingConvention = () => import('./projects/CallingConvention/CallingConvention.vue');
 const IeeeApp = () => import('./projects/IEEE/App.vue');
 const KmapApp = () => import('./projects/Kmap/App.vue');
+const PointerInspector = () => import('./projects/Pointers/PointerInspector.vue');
 
 const routes: RouteRecordRaw[] = [
   { path: '/', component: Home, meta: { title: 'Home' } },
@@ -14,6 +15,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/calling-convention', component: Lc3CallingConvention, meta: { title: 'LC-3 Calling Convention' } },
   { path: '/ieee', component: IeeeApp, meta: { title: 'IEEE' } },
   { path: '/kmap', component: KmapApp, meta: { title: 'Kmap' } },
+  { path: '/pointers', component: PointerInspector, meta: { title: 'C Pointers & Memory' } },
   { path: '/:pathMatch(.*)*', component: () => import('./pages/NotFound.vue'), meta: { title: 'Not Found' } }
 ];
 

@@ -1,0 +1,266 @@
+/* =========================================================================
+   3-COLUMN WORKBENCH
+   ========================================================================= */
+.ptr-workbench {
+  display: grid;
+  grid-template-columns: 30% 42% 28%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ptr-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-base);
+}
+
+.ptr-pane:last-child {
+  border-right: none;
+}
+
+.ptr-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.ptr-pane-header-meta {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+/* =========================================================================
+   LEFT PANE: CODE STEPPER, CONTROLS & ANNOTATION
+   ========================================================================= */
+.ptr-stepper-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ptr-code-list {
+  padding: 8px 0;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ptr-code-line {
+  display: flex;
+  align-items: baseline;
+  padding: 2px 12px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.ptr-code-line:hover {
+  background: var(--bg-panel);
+}
+
+.ptr-code-line.active {
+  background: var(--amber-bg);
+  border-left-color: var(--amber);
+}
+
+.ptr-code-line.executed {
+  color: var(--text-primary);
+}
+
+.ptr-code-line.pending {
+  color: var(--text-muted);
+}
+
+.ptr-line-num {
+  width: 24px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  user-select: none;
+}
+
+.ptr-code-line.active .ptr-line-num {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.ptr-code-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tok-type { color: var(--blue); }
+.tok-kw { color: var(--amber); }
+.tok-num { color: var(--green); }
+.tok-fn { color: #a992d6; }
+
+/* Step Navigation Bar */
+.ptr-step-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ptr-step-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ptr-step-indicator {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  min-width: 68px;
+  text-align: center;
+}
+
+/* Technical Annotation Box */
+.ptr-annotation-wrap {
+  padding: 12px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ptr-annotation-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--amber);
+  border-radius: 2px;
+  padding: 10px 12px;
+}
+
+.ptr-annotation-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--amber);
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+
+.ptr-annotation-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ptr-annotation-text {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.ptr-formula-box {
+  padding: 7px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--blue);
+}
+
+/* Sandbox Controls & Log */
+.ptr-sandbox-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.ptr-sandbox-controls {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-base);
+  flex-shrink: 0;
+}
+
+.ptr-sandbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ptr-sandbox-row-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  width: 58px;
+  flex-shrink: 0;
+}
+
+.ptr-sandbox-log {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  flex: 1;
+  color: var(--text-secondary);
+}
+
+.ptr-sandbox-log-entry {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(42, 47, 56, 0.5);
+}
+
+.ptr-sandbox-log-entry .ptr-log-num {
+  color: var(--text-muted);
+  margin-right: 8px;
+}
+
+/* =========================================================================
+   RESPONSIVE
+   ========================================================================= */
+@media (max-width: 1080px) {
+  .ptr-app-shell {
+    overflow-y: auto;
+  }
+  .ptr-workbench {
+    grid-template-columns: 1fr;
+    overflow: visible;
+    flex: none;
+  }
+  .ptr-pane {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .ptr-memory-scroll {
+    min-height: 360px;
+  }
+}
