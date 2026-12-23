@@ -36,6 +36,10 @@ const {
   sandboxAddPtr,
   sandboxReassign,
   sandboxFree,
+  sandboxRunStatement,
+  sandboxUpdateStatement,
+  sandboxDeleteStatement,
+  sandboxUndo,
   sandboxReset,
 } = usePointerInspector();
 
@@ -92,11 +96,16 @@ onBeforeUnmount(() => {
         <SandboxPane
           v-else
           :sandbox="sandbox"
+          :selected-cell-id="selectedCellId"
           @add-int="sandboxAddInt"
           @add-heap="sandboxAddHeap"
           @add-ptr="sandboxAddPtr"
           @reassign="sandboxReassign"
           @free="sandboxFree"
+          @run-statement="sandboxRunStatement"
+          @update-statement="sandboxUpdateStatement"
+          @delete-statement="sandboxDeleteStatement"
+          @undo="sandboxUndo"
           @reset="sandboxReset"
         />
       </section>

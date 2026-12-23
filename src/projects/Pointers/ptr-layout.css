@@ -200,14 +200,51 @@
   min-height: 0;
 }
 
+.ptr-sandbox-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ptr-sandbox-tip {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
 .ptr-sandbox-controls {
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-base);
   flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.ptr-sb-section {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ptr-sb-section-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--amber);
 }
 
 .ptr-sandbox-row {
@@ -217,31 +254,195 @@
   align-items: center;
 }
 
-.ptr-sandbox-row-label {
+.ptr-sb-code-prefix {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.ptr-sb-num {
+  width: 58px;
+}
+
+.ptr-sb-select {
+  flex: 1;
+  min-width: 110px;
+}
+
+.ptr-sb-eq {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.ptr-sb-preview {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);
-  width: 58px;
+  padding-top: 2px;
+}
+
+.ptr-sb-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.ptr-sb-hint code {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.ptr-sb-hint-amber {
+  color: var(--amber);
+}
+
+.ptr-sb-log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .ptr-sandbox-log {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   overflow-y: auto;
   flex: 1;
   color: var(--text-secondary);
 }
 
+.ptr-sb-empty-log {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  padding: 8px 2px;
+}
+
 .ptr-sandbox-log-entry {
-  padding: 3px 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 4px;
   border-bottom: 1px solid rgba(42, 47, 56, 0.5);
+  border-radius: 2px;
+}
+
+.ptr-sandbox-log-entry:hover {
+  background: var(--bg-panel);
+}
+
+.ptr-sandbox-log-entry.is-error {
+  background: var(--crimson-bg);
 }
 
 .ptr-sandbox-log-entry .ptr-log-num {
   color: var(--text-muted);
-  margin-right: 8px;
+  min-width: 18px;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.ptr-sb-log-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.ptr-sb-log-code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-primary);
+}
+
+.ptr-sb-log-note {
+  color: var(--text-muted);
+}
+
+.ptr-sb-log-error {
+  color: var(--crimson);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.ptr-sb-log-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 0.12s;
+}
+
+.ptr-sandbox-log-entry:hover .ptr-sb-log-actions {
+  opacity: 1;
+}
+
+.ptr-sb-icon-btn {
+  background: var(--bg-cell);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.ptr-sb-icon-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.ptr-sb-icon-del:hover {
+  color: var(--crimson);
+  border-color: var(--crimson-border);
+  background: var(--crimson-bg);
+}
+
+.ptr-sb-edit-row {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ptr-sb-edit-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  font-size: 11.5px;
+  padding: 3px 6px;
+}
+
+.ptr-sb-mini-btn {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.ptr-sb-cli {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.ptr-sb-cli-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
 }
 
 /* =========================================================================

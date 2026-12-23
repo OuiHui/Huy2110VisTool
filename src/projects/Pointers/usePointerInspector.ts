@@ -5,32 +5,48 @@ import {
   cloneCells,
   findTargetCell,
   formatHex,
+  getIncomingPointers,
   getTracedIds,
 } from './memoryGraph';
+import { replaySandboxStatements } from './sandboxEngine';
 import type {
   DiagnosticBanner,
   HazardMode,
   MemoryCell,
+  SandboxSnapshot,
   SandboxState,
   ScenarioKey,
   ScenarioStep,
 } from './types';
 
-function createInitialSandbox(): SandboxState {
+const INITIAL_SANDBOX_STATEMENTS = [
+  'int x = 10;',
+  'int *p = &x;',
+];
+
+function buildSandboxState(statements: string[], history: SandboxSnapshot[] = [], highlightIndex?: number): SandboxState {
+  const result = replaySandboxStatements(statements, highlightIndex);
   return {
-    cells: [
-      { id: 'sb_x', region: 'stack', address: 0x7ff0, name: 'x', type: 'int', size: 4, value: 10, isPointer: false },
-      { id: 'sb_p', region: 'stack', address: 0x7fe8, name: 'p', type: 'int*', size: 8, value: 0x7ff0, isPointer: true },
-    ],
-    log: [
-      'int x = 10;       // 0x7ff0',
-      'int *p = &x;      // 0x7fe8 -> 0x7ff0',
-    ],
-    nextStackAddr: 0x7fe0,
-    nextHeapAddr: 0x2000,
-    intCount: 1,
-    heapCount: 0,
-    ptrCount: 1,
+    statements: [...statements],
+    entries: result.entries,
+    cells: result.cells,
+    nextStackAddr: result.nextStackAddr,
+    nextHeapAddr: result.nextHeapAddr,
+    intCount: result.intCount,
+    heapCount: result.heapCount,
+    ptrCount: result.ptrCount,
+    history,
+  };
+}
+
+function createInitialSandbox(): SandboxState {
+  return buildSandboxState(INITIAL_SANDBOX_STATEMENTS, [], -1);
+}
+
+function captureSnapshot(sb: SandboxState, selectedId: string | null): SandboxSnapshot {
+  return {
+    statements: [...sb.statements],
+    selectedCellId: selectedId,
   };
 }
 
@@ -77,6 +93,35 @@ export function usePointerInspector() {
     });
   });
 
+  function applySandboxStatements(nextStatements: string[], highlightIndex = nextStatements.length - 1, pushUndo = true) {
+    const prevHistory = pushUndo
+      ? [...sandbox.value.history, captureSnapshot(sandbox.value, selectedCellId.value)]
+      : [...sandbox.value.history];
+
+    const result = replaySandboxStatements(nextStatements, highlightIndex);
+    sandbox.value = {
+      statements: [...nextStatements],
+      entries: result.entries,
+      cells: result.cells,
+      nextStackAddr: result.nextStackAddr,
+      nextHeapAddr: result.nextHeapAddr,
+      intCount: result.intCount,
+      heapCount: result.heapCount,
+      ptrCount: result.ptrCount,
+      history: prevHistory,
+    };
+
+    if (scenario.value === 'sandbox') {
+      cells.value = sandbox.value.cells;
+      if (result.lastTouchedCellId) {
+        selectedCellId.value = result.lastTouchedCellId;
+      } else if (!cells.value.some((c) => c.id === selectedCellId.value)) {
+        selectedCellId.value = cells.value[0]?.id ?? null;
+      }
+      animTick.value += 1;
+    }
+  }
+
   function loadScenario(scenarioKey: ScenarioKey, stepIndex = 0) {
     scenario.value = scenarioKey;
     step.value = stepIndex;
@@ -84,11 +129,13 @@ export function usePointerInspector() {
     hoveredCellId.value = null;
 
     if (scenarioKey === 'sandbox') {
-      if (sandbox.value.cells.length === 0) {
+      if (sandbox.value.cells.length === 0 && sandbox.value.statements.length === 0) {
         sandbox.value = createInitialSandbox();
       }
       cells.value = sandbox.value.cells;
-      selectedCellId.value = cells.value[0]?.id ?? null;
+      if (!cells.value.some((c) => c.id === selectedCellId.value)) {
+        selectedCellId.value = cells.value[0]?.id ?? null;
+      }
     } else {
       const sc = SCENARIOS[scenarioKey];
       const clamped = Math.max(0, Math.min(stepIndex, sc.steps.length - 1));
@@ -133,15 +180,16 @@ export function usePointerInspector() {
     const dst = resolveDerefTarget(ptrId);
     if (!dst) return;
 
+    if (scenario.value === 'sandbox') {
+      const pref = ptr.type === 'int**' ? '**' : '*';
+      applySandboxStatements([...sandbox.value.statements, `${pref}${ptr.name} = ${val};`]);
+      return;
+    }
+
     for (const c of cells.value) c.changed = false;
     dst.value = val;
     dst.changed = true;
     animTick.value += 1;
-
-    if (scenario.value === 'sandbox') {
-      const pref = ptr.type === 'int**' ? '**' : '*';
-      sandbox.value.log.push(`${pref}${ptr.name} = ${val}; // ${dst.name} @ ${formatHex(dst.address)}`);
-    }
   }
 
   function triggerHazard(mode: HazardMode) {
@@ -157,122 +205,99 @@ export function usePointerInspector() {
           };
   }
 
-  function sandboxAddInt() {
+  function sandboxAddInt(customVal?: number) {
     const sb = sandbox.value;
-    const name = 'v' + sb.intCount++;
-    const val = Math.floor(Math.random() * 90) + 10;
-    const addr = sb.nextStackAddr;
-    sb.nextStackAddr -= 4;
-    for (const c of sb.cells) c.changed = false;
-    sb.cells.push({
-      id: 'sb_' + name,
-      region: 'stack',
-      address: addr,
-      name,
-      type: 'int',
-      size: 4,
-      value: val,
-      isPointer: false,
-      changed: true,
-    });
-    sb.log.push(`int ${name} = ${val}; // ${formatHex(addr)}`);
-    selectedCellId.value = 'sb_' + name;
-    animTick.value += 1;
+    const name = 'v' + sb.intCount;
+    const val = typeof customVal === 'number' && !Number.isNaN(customVal) ? customVal : 42;
+    applySandboxStatements([...sb.statements, `int ${name} = ${val};`]);
   }
 
-  function sandboxAddHeap() {
+  function sandboxAddHeap(customVal?: number) {
     const sb = sandbox.value;
-    const idx = sb.heapCount++;
-    const hName = `heap[${idx}]`;
+    const idx = sb.heapCount;
     const pName = `hp${idx}`;
-    const val = (idx + 1) * 25;
-    const hAddr = sb.nextHeapAddr;
-    sb.nextHeapAddr += 4;
-    const pAddr = sb.nextStackAddr;
-    sb.nextStackAddr -= 8;
-    for (const c of sb.cells) c.changed = false;
-    sb.cells.push({
-      id: 'sb_p_' + pName,
-      region: 'stack',
-      address: pAddr,
-      name: pName,
-      type: 'int*',
-      size: 8,
-      value: hAddr,
-      isPointer: true,
-      changed: true,
-    });
-    sb.cells.push({
-      id: 'sb_h_' + idx,
-      region: 'heap',
-      address: hAddr,
-      name: hName,
-      type: 'int',
-      size: 4,
-      value: val,
-      isPointer: false,
-      freed: false,
-      changed: true,
-    });
-    sb.log.push(`int *${pName} = malloc(sizeof(int)); *${pName} = ${val}; // ${formatHex(hAddr)}`);
-    selectedCellId.value = 'sb_h_' + idx;
-    animTick.value += 1;
+    const val = typeof customVal === 'number' && !Number.isNaN(customVal) ? customVal : (idx + 1) * 25;
+    applySandboxStatements([...sb.statements, `int *${pName} = malloc(sizeof(int)); *${pName} = ${val};`]);
   }
 
   function sandboxAddPtr(targetId: string) {
     const sb = sandbox.value;
     const target = sb.cells.find((c) => c.id === targetId);
     if (!target) return;
-    const name = 'p' + sb.ptrCount++;
-    const addr = sb.nextStackAddr;
-    sb.nextStackAddr -= 8;
-    const type = target.type + '*';
-    for (const c of sb.cells) c.changed = false;
-    sb.cells.push({
-      id: 'sb_' + name,
-      region: 'stack',
-      address: addr,
-      name,
-      type,
-      size: 8,
-      value: target.address,
-      isPointer: true,
-      changed: true,
-    });
-    sb.log.push(`${type} ${name} = &${target.name}; // ${formatHex(addr)} -> ${formatHex(target.address)}`);
-    selectedCellId.value = 'sb_' + name;
-    animTick.value += 1;
+    const name = 'p' + sb.ptrCount;
+    const stars = '*'.repeat((target.type.match(/\*/g) ?? []).length + 1);
+    applySandboxStatements([...sb.statements, `int ${stars}${name} = &${target.name};`]);
   }
 
   function sandboxReassign(ptrId: string, dstId: string) {
     const sb = sandbox.value;
     const ptr = sb.cells.find((c) => c.id === ptrId);
     if (!ptr) return;
-    for (const c of sb.cells) c.changed = false;
     if (dstId === 'NULL') {
-      ptr.value = 0x0000;
-      ptr.changed = true;
-      sb.log.push(`${ptr.name} = NULL; // 0x0000`);
+      applySandboxStatements([...sb.statements, `${ptr.name} = NULL;`]);
     } else {
       const dst = sb.cells.find((c) => c.id === dstId);
       if (!dst) return;
-      ptr.value = dst.address;
-      ptr.changed = true;
-      sb.log.push(`${ptr.name} = &${dst.name}; // ${formatHex(dst.address)}`);
+      applySandboxStatements([...sb.statements, `${ptr.name} = &${dst.name};`]);
     }
-    selectedCellId.value = ptr.id;
-    animTick.value += 1;
   }
 
   function sandboxFree(heapId: string) {
     const sb = sandbox.value;
     const hCell = sb.cells.find((c) => c.id === heapId);
     if (!hCell) return;
-    for (const c of sb.cells) c.changed = false;
-    hCell.freed = true;
-    hCell.changed = true;
-    sb.log.push(`free(${formatHex(hCell.address)}); // ${hCell.name} FREED`);
-    selectedCellId.value = hCell.id;
+    const incoming = getIncomingPointers(sb.cells, hCell);
+    const arg = incoming[0]?.name ?? formatHex(hCell.address);
+    applySandboxStatements([...sb.statements, `free(${arg});`]);
+  }
+
+  function sandboxRunStatement(rawCode: string) {
+    const trimmed = rawCode.trim();
+    if (!trimmed) return;
+    const normalized = trimmed.endsWith(';') ? trimmed : `${trimmed};`;
+    applySandboxStatements([...sandbox.value.statements, normalized]);
+  }
+
+  function sandboxUpdateStatement(index: number, rawCode: string) {
+    const sb = sandbox.value;
+    if (index < 0 || index >= sb.statements.length) return;
+    const trimmed = rawCode.trim();
+    if (!trimmed) {
+      sandboxDeleteStatement(index);
+      return;
+    }
+    const normalized = trimmed.endsWith(';') ? trimmed : `${trimmed};`;
+    if (normalized === sb.statements[index]) return;
+    const next = [...sb.statements];
+    next[index] = normalized;
+    applySandboxStatements(next, index);
+  }
+
+  function sandboxDeleteStatement(index: number) {
+    const sb = sandbox.value;
+    if (index < 0 || index >= sb.statements.length) return;
+    const next = sb.statements.filter((_, i) => i !== index);
+    applySandboxStatements(next, Math.min(index, next.length - 1));
+  }
+
+  function sandboxUndo() {
+    const sb = sandbox.value;
+    const prev = sb.history.pop();
+    if (!prev) return;
+    const result = replaySandboxStatements(prev.statements, -1);
+    sandbox.value = {
+      statements: [...prev.statements],
+      entries: result.entries,
+      cells: result.cells,
+      nextStackAddr: result.nextStackAddr,
+      nextHeapAddr: result.nextHeapAddr,
+      intCount: result.intCount,
+      heapCount: result.heapCount,
+      ptrCount: result.ptrCount,
+      history: sb.history,
+    };
+    cells.value = sandbox.value.cells;
+    selectedCellId.value = prev.selectedCellId;
     animTick.value += 1;
   }
 
@@ -312,6 +337,10 @@ export function usePointerInspector() {
     sandboxAddPtr,
     sandboxReassign,
     sandboxFree,
+    sandboxRunStatement,
+    sandboxUpdateStatement,
+    sandboxDeleteStatement,
+    sandboxUndo,
     sandboxReset,
   };
 }

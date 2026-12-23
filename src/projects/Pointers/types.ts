@@ -36,14 +36,28 @@ export interface ScenarioTab {
   label: string;
 }
 
+export interface SandboxLogEntry {
+  id: string;
+  code: string;
+  note?: string;
+  error?: string;
+}
+
+export interface SandboxSnapshot {
+  statements: string[];
+  selectedCellId: string | null;
+}
+
 export interface SandboxState {
+  statements: string[];
+  entries: SandboxLogEntry[];
   cells: MemoryCell[];
-  log: string[];
   nextStackAddr: number;
   nextHeapAddr: number;
   intCount: number;
   heapCount: number;
   ptrCount: number;
+  history: SandboxSnapshot[];
 }
 
 export interface CodeToken {
