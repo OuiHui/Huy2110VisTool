@@ -3,7 +3,7 @@
     <div class="container">
     <header>
       <h1>Karnaugh Map Simplifier</h1>
-      <p class="subtitle">Click cells to toggle values — groupings and expressions update automatically.</p>
+      <p class="subtitle">Click cells to cycle 0, 1, and X (don't care) — groupings and expressions update automatically.</p>
     </header>
 
     <div class="controls">
@@ -44,10 +44,11 @@
           :groups="groups"
           :show-groups="showGroups"
           :visible-group-indices="visibleGroupIndices"
+          :hovered-group-index="hoveredGroupIndex"
           @toggle-cell="toggleCell"
         />
         <p class="kmap-instructions">
-          Click any cell to toggle between 0 and 1.
+          Click any cell to cycle between 0, 1, and X (don't care).
         </p>
 
         <!-- K-map Groupings Section -->
@@ -64,25 +65,41 @@
               v-else
               v-for="(group, index) in groups" 
               :key="index"
+              type="button"
               class="group-item group-item-btn fade-in"
               :class="{ 
-                'group-item--hidden': showGroups && !visibleGroupIndices.has(index),
-                'group-item--visible': showGroups && visibleGroupIndices.has(index)
+                'group-item--hidden': showGroups && !visibleGroupIndices.has(index) && hoveredGroupIndex !== index,
+                'group-item--visible': showGroups && visibleGroupIndices.has(index),
+                'group-item--hovered': hoveredGroupIndex === index,
               }"
+              :style="groupItemStyle(index)"
               @click="toggleGroupVisibility(index)"
-              :title="showGroups && visibleGroupIndices.has(index) ? 'Hide this group' : 'Show this group'"
+              @mouseenter="setHoveredGroup(index)"
+              @mouseleave="clearHoveredGroup(index)"
+              @focus="setHoveredGroup(index)"
+              @blur="clearHoveredGroup(index)"
+              :title="`${groupStyle(index).borderLabel} — ${showGroups && visibleGroupIndices.has(index) ? 'Click to hide this group' : 'Click to show this group'}`"
             >
               <div class="group-item-header">
                 <span 
-                  class="group-color-dot"
-                  :style="{ background: GROUP_COLORS[index % GROUP_COLORS.length] }"
+                  class="group-style-swatch"
+                  :style="{
+                    background: hexToRgba(groupStyle(index).color, 0.22),
+                    borderColor: groupStyle(index).color,
+                    borderStyle: groupStyle(index).borderStyle,
+                  }"
+                  aria-hidden="true"
                 ></span>
                 <span class="group-item-title">
-                  <strong>Grouping {{ index + 1 }}:</strong> {{ group.terms.join(', ') }}
+                  <strong>Grouping {{ index + 1 }}:</strong>
+                  <template v-for="(term, ti) in group.terms" :key="term">
+                    <span v-if="ti > 0">, </span>
+                    <span>{{ term }}</span>
+                    <span v-if="kmap[term] === 'X'" class="group-dc-tag" title="Don't care">(X)</span>
+                  </template>
                 </span>
-                <span 
-                  class="group-eye-icon"
-                >
+                <span class="group-border-tag">{{ groupStyle(index).borderName }}</span>
+                <span class="group-eye-icon">
                   <!-- Eye open: only when actively shown on the map -->
                   <svg v-if="showGroups && visibleGroupIndices.has(index)" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M1 12C1 12 5 4 12 4C19 4 23 12 23 12C23 12 19 20 12 20C5 20 1 12 1 12Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -106,13 +123,40 @@
         <TruthTable 
           :variables="variables"
           :kmap="kmap"
+          :groups="groups"
+          :hovered-group-index="hoveredGroupIndex"
         />
 
         <div>
           <h4 class="expression-title">Simplified Expression</h4>
-          <div class="expression-display">
-            {{ simplifiedExpression }}
+          <div class="expression-display" :aria-label="simplifiedExpression">
+            <span class="expression-prefix">F = </span>
+            <span v-if="groups.length === 0">0</span>
+            <template v-else>
+              <template v-for="(group, index) in groups" :key="`${index}-${group.expression}`">
+                <span v-if="index > 0" class="expression-operator"> + </span>
+                <button
+                  type="button"
+                  class="expression-term"
+                  :class="{
+                    'expression-term--hovered': hoveredGroupIndex === index,
+                    'expression-term--active': showGroups && visibleGroupIndices.has(index),
+                  }"
+                  :style="expressionTermStyle(index)"
+                  :title="`Term ${group.expression} (${groupStyle(index).borderLabel}) — hover to highlight, click to toggle loop`"
+                  :aria-label="`Term ${group.expression}, ${groupStyle(index).borderLabel}`"
+                  @mouseenter="setHoveredGroup(index)"
+                  @mouseleave="clearHoveredGroup(index)"
+                  @focus="setHoveredGroup(index)"
+                  @blur="clearHoveredGroup(index)"
+                  @click="toggleGroupVisibility(index)"
+                >{{ group.expression }}</button>
+              </template>
+            </template>
           </div>
+          <p v-if="groups.length > 0" class="expression-hint">
+            Hover a term to highlight its loop and matching truth table rows.
+          </p>
         </div>
       </div>
     </div>
@@ -125,17 +169,9 @@ import { ref, reactive, computed, watch } from 'vue'
 import KMapGrid from './components/KMapGrid.vue'
 import TruthTable from './components/TruthTable.vue'
 import { useKMapLogic } from './composables/useKMapLogic'
+import { GROUP_COLORS, getGroupStyle, hexToRgba } from './groupStyles.js'
 
-export const GROUP_COLORS = [
-  '#e06c75',
-  '#61afef',
-  '#98c379',
-  '#e5c07b',
-  '#c678dd',
-  '#56b6c2',
-  '#d19a66',
-  '#abb2bf',
-]
+export { GROUP_COLORS }
 
 export default {
   name: 'App',
@@ -148,6 +184,7 @@ export default {
     const kmap = reactive({})
     const showGroups = ref(false)
     const visibleGroupIndices = ref(new Set())
+    const hoveredGroupIndex = ref(null)
     
     const { 
       findGroups, 
@@ -167,6 +204,8 @@ export default {
 
     const toggleCell = (minterm) => {
       if (kmap[minterm] === '1') {
+        kmap[minterm] = 'X'
+      } else if (kmap[minterm] === 'X') {
         delete kmap[minterm]
       } else {
         kmap[minterm] = '1'
@@ -178,6 +217,7 @@ export default {
       Object.keys(kmap).forEach(key => delete kmap[key])
       groups.value = []
       visibleGroupIndices.value = new Set()
+      hoveredGroupIndex.value = null
     }
 
     const randomFill = () => {
@@ -186,8 +226,11 @@ export default {
       
       for (let i = 0; i < numCells; i++) {
         const binary = i.toString(2).padStart(variables.value, '0')
-        if (Math.random() > 0.5) {
+        const r = Math.random()
+        if (r < 0.4) {
           kmap[binary] = '1'
+        } else if (r < 0.6) {
+          kmap[binary] = 'X'
         }
       }
       updateGroups()
@@ -195,9 +238,11 @@ export default {
 
     const updateGroups = () => {
       const ones = Object.keys(kmap).filter(key => kmap[key] === '1')
-      groups.value = findGroups(ones, variables.value)
-      // Reset visibility — all groups visible by default
+      const dontCares = Object.keys(kmap).filter(key => kmap[key] === 'X')
+      groups.value = findGroups(ones, variables.value, dontCares)
+      // Reset visibility and hover state when groupings change
       visibleGroupIndices.value = new Set(groups.value.map((_, i) => i))
+      hoveredGroupIndex.value = null
     }
 
     const toggleGroupVisibility = (index) => {
@@ -218,6 +263,43 @@ export default {
       visibleGroupIndices.value = next
     }
 
+    const setHoveredGroup = (index) => {
+      hoveredGroupIndex.value = index
+    }
+
+    const clearHoveredGroup = (index) => {
+      if (hoveredGroupIndex.value === index) {
+        hoveredGroupIndex.value = null
+      }
+    }
+
+    const groupItemStyle = (index) => {
+      const style = getGroupStyle(index)
+      const isHovered = hoveredGroupIndex.value === index
+      return {
+        borderLeftColor: style.color,
+        borderLeftStyle: style.borderStyle,
+        background: isHovered ? hexToRgba(style.color, 0.18) : hexToRgba(style.color, 0.06),
+      }
+    }
+
+    const expressionTermStyle = (index) => {
+      const style = getGroupStyle(index)
+      const isHovered = hoveredGroupIndex.value === index
+      const isVisible = showGroups.value && visibleGroupIndices.value.has(index)
+      return {
+        borderBottomColor: style.color,
+        borderBottomStyle: style.borderStyle,
+        background: isHovered
+          ? hexToRgba(style.color, 0.28)
+          : isVisible
+            ? hexToRgba(style.color, 0.12)
+            : 'transparent',
+        color: isHovered ? '#ffffff' : undefined,
+        boxShadow: isHovered ? `0 0 0 1px ${hexToRgba(style.color, 0.7)}` : undefined,
+      }
+    }
+
     // Watch for changes in variables to update groups
     watch(variables, () => {
       updateGroups()
@@ -236,12 +318,19 @@ export default {
       groups,
       showGroups,
       visibleGroupIndices,
+      hoveredGroupIndex,
       simplifiedExpression,
       setVariables,
       toggleCell,
       clearKMap,
       randomFill,
       toggleGroupVisibility,
+      setHoveredGroup,
+      clearHoveredGroup,
+      groupStyle: getGroupStyle,
+      groupItemStyle,
+      expressionTermStyle,
+      hexToRgba,
       GROUP_COLORS,
     }
   }
