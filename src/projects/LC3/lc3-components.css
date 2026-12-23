@@ -33,6 +33,128 @@
 .wire.active.active-5 { fill: #a855f7; stroke: #a855f7; } /* purple-500 */
 .wire.active.active-6 { fill: #ec4899; stroke: #ec4899; } /* pink-500   */
 
+/* Prediction Mode wire overlays */
+.wire.pred-selected {
+    fill: #06b6d4 !important;
+    stroke: #06b6d4 !important;
+    filter: drop-shadow(0 0 6px rgba(6, 182, 212, 0.85));
+}
+.wire.pred-correct {
+    fill: #10b981 !important;
+    stroke: #10b981 !important;
+    filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.85));
+}
+.wire.pred-missed {
+    fill: #f59e0b !important;
+    stroke: #f59e0b !important;
+    filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.9));
+}
+.wire.pred-wrong {
+    fill: #ef4444 !important;
+    stroke: #ef4444 !important;
+    filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.85));
+}
+
+.lc3-predict-panel {
+  border-radius: 10px;
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  background: rgba(6, 182, 212, 0.06);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lc3-predict-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  background: rgba(255, 255, 255, 0.65);
+  color: #1e293b;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+  line-height: 1.3;
+}
+
+.lc3-predict-chip:hover:not(:disabled) {
+  border-color: #06b6d4;
+  background: rgba(6, 182, 212, 0.14);
+}
+
+.lc3-predict-chip.is-selected {
+  border-color: #0891b2;
+  background: rgba(6, 182, 212, 0.22);
+  color: #0e7490;
+  box-shadow: 0 0 0 1px rgba(6, 182, 212, 0.45);
+}
+
+.lc3-predict-chip.is-correct {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.2);
+  color: #047857;
+}
+
+.lc3-predict-chip.is-missed {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+  color: #b45309;
+  border-style: dashed;
+}
+
+.lc3-predict-chip.is-wrong {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.18);
+  color: #b91c1c;
+  text-decoration: line-through;
+}
+
+@media (prefers-color-scheme: dark) {
+  .lc3-predict-panel {
+    border-color: rgba(34, 211, 238, 0.3);
+    background: rgba(6, 182, 212, 0.08);
+  }
+  .lc3-predict-chip {
+    border-color: rgba(148, 163, 184, 0.3);
+    background: rgba(15, 23, 42, 0.65);
+    color: #e2e8f0;
+  }
+  .lc3-predict-chip.is-selected {
+    border-color: #22d3ee;
+    background: rgba(6, 182, 212, 0.28);
+    color: #a5f3fc;
+  }
+  .lc3-predict-chip.is-correct {
+    border-color: #34d399;
+    background: rgba(16, 185, 129, 0.25);
+    color: #a7f3d0;
+  }
+  .lc3-predict-chip.is-missed {
+    border-color: #fbbf24;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde68a;
+  }
+  .lc3-predict-chip.is-wrong {
+    border-color: #f87171;
+    background: rgba(239, 68, 68, 0.24);
+    color: #fecaca;
+  }
+}
+
+.lc3-cycle-row.is-hidden-cycle {
+  cursor: default;
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.lc3-sidepanel.predict-open {
+  width: min(440px, 46vw);
+  max-width: min(440px, 46vw);
+}
+
 /* ─────────────────────────────────────────────────────────────────────────── */
 
 .lc3-sidepanel-card {

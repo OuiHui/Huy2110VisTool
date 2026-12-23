@@ -2,8 +2,9 @@
   <div class="kmap-wrapper" ref="wrapperRef">
     <div 
       class="kmap" 
-      :class="`kmap-${variables}var`"
+      :class="[`kmap-${variables}var`, { 'kmap--draw-mode': drawMode }]"
       ref="gridRef"
+      @pointerdown="onPointerDown"
     >
       <!-- Headers and cells based on variables -->
       <template v-if="variables === 2">
@@ -16,13 +17,13 @@
           minterm="00" 
           :value="kmap['00'] || '0'"
           :highlight-color="cellHighlightColor('00')"
-          @toggle="$emit('toggle-cell', '00')"
+          @toggle="onCellToggle('00')"
         />
         <KMapCell 
           minterm="01" 
           :value="kmap['01'] || '0'"
           :highlight-color="cellHighlightColor('01')"
-          @toggle="$emit('toggle-cell', '01')"
+          @toggle="onCellToggle('01')"
         />
         
         <div class="kmap-label">A</div>
@@ -30,13 +31,13 @@
           minterm="10" 
           :value="kmap['10'] || '0'"
           :highlight-color="cellHighlightColor('10')"
-          @toggle="$emit('toggle-cell', '10')"
+          @toggle="onCellToggle('10')"
         />
         <KMapCell 
           minterm="11" 
           :value="kmap['11'] || '0'"
           :highlight-color="cellHighlightColor('11')"
-          @toggle="$emit('toggle-cell', '11')"
+          @toggle="onCellToggle('11')"
         />
       </template>
 
@@ -53,7 +54,7 @@
           :minterm="term" 
           :value="kmap[term] || '0'"
           :highlight-color="cellHighlightColor(term)"
-          @toggle="$emit('toggle-cell', term)"
+          @toggle="onCellToggle(term)"
         />
         
         <div class="kmap-label">A</div>
@@ -62,7 +63,7 @@
           :minterm="term" 
           :value="kmap[term] || '0'"
           :highlight-color="cellHighlightColor(term)"
-          @toggle="$emit('toggle-cell', term)"
+          @toggle="onCellToggle(term)"
         />
       </template>
 
@@ -81,7 +82,7 @@
             :minterm="term" 
             :value="kmap[term] || '0'"
             :highlight-color="cellHighlightColor(term)"
-            @toggle="$emit('toggle-cell', term)"
+            @toggle="onCellToggle(term)"
           />
         </template>
       </template>
@@ -89,12 +90,16 @@
 
     <!-- Group overlay SVG -->
     <KMapGroupOverlay
-      v-if="(showGroups || hoveredGroupIndex !== null) && groups.length > 0 && cellMetrics.cellW > 0"
+      v-if="shouldShowOverlay && cellMetrics.cellW > 0"
       :groups="groups"
       :variables="variables"
       :showGroups="showGroups"
       :visibleGroupIndices="visibleGroupIndices"
       :hoveredGroupIndex="hoveredGroupIndex"
+      :groupOverrides="groupOverrides"
+      :draftTerms="activeDraftTerms"
+      :hintGroups="hintGroups"
+      :uncoveredTerms="uncoveredTerms"
       :cellW="cellMetrics.cellW"
       :cellH="cellMetrics.cellH"
       :numCols="numCols"
@@ -112,6 +117,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import KMapCell from './KMapCell.vue'
 import KMapGroupOverlay from './KMapGroupOverlay.vue'
 import { getGroupStyle } from '../groupStyles.js'
+import { getRectTerms } from '../composables/useKMapValidator.js'
 
 export default {
   name: 'KMapGrid',
@@ -143,10 +149,30 @@ export default {
     hoveredGroupIndex: {
       type: Number,
       default: null
+    },
+    drawMode: {
+      type: Boolean,
+      default: false
+    },
+    draftTerms: {
+      type: Array,
+      default: () => []
+    },
+    groupOverrides: {
+      type: Array,
+      default: () => []
+    },
+    hintGroups: {
+      type: Array,
+      default: () => []
+    },
+    uncoveredTerms: {
+      type: Array,
+      default: () => []
     }
   },
-  emits: ['toggle-cell'],
-  setup(props) {
+  emits: ['toggle-cell', 'toggle-draft-term', 'merge-draft-terms'],
+  setup(props, { emit }) {
     const rowLabels = ["A'B'", "A'B", "AB", "AB'"]
     const cellMappings = [
       ['0000', '0001', '0011', '0010'],
@@ -170,9 +196,109 @@ export default {
       }
     })
 
+    const dragStartTerm = ref(null)
+    const dragPreviewTerms = ref([])
+    const isDragging = ref(false)
+    let dragMoved = false
+    let suppressNextClick = false
+
+    const mergeTermsWithDraft = (rectTerms) => {
+      const existing = new Set(props.draftTerms)
+      const allAlreadySelected = rectTerms.length > 0 && rectTerms.every((t) => existing.has(t))
+      if (allAlreadySelected) {
+        const removeSet = new Set(rectTerms)
+        return props.draftTerms.filter((t) => !removeSet.has(t))
+      }
+      return [...new Set([...props.draftTerms, ...rectTerms])].sort()
+    }
+
+    const activeDraftTerms = computed(() =>
+      isDragging.value && dragMoved
+        ? mergeTermsWithDraft(dragPreviewTerms.value)
+        : props.draftTerms
+    )
+
+    const shouldShowOverlay = computed(() => {
+      const hasMain = (props.showGroups || props.hoveredGroupIndex !== null) && props.groups.length > 0
+      return (
+        hasMain ||
+        activeDraftTerms.value.length > 0 ||
+        props.hintGroups.length > 0 ||
+        props.uncoveredTerms.length > 0
+      )
+    })
+
+    const onCellToggle = (term) => {
+      if (suppressNextClick) {
+        suppressNextClick = false
+        return
+      }
+      if (props.drawMode) {
+        emit('toggle-draft-term', term)
+      } else {
+        emit('toggle-cell', term)
+      }
+    }
+
+    const detachWindowDragListeners = () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+    }
+
+    const onPointerDown = (event) => {
+      if (!props.drawMode || event.button !== 0) return
+      const cell = event.target.closest?.('[data-minterm]')
+      if (!cell) return
+      dragStartTerm.value = cell.getAttribute('data-minterm')
+      dragPreviewTerms.value = [dragStartTerm.value]
+      dragMoved = false
+      isDragging.value = true
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onPointerUp)
+      window.addEventListener('pointercancel', onPointerCancel)
+    }
+
+    const onPointerMove = (event) => {
+      if (!isDragging.value || !dragStartTerm.value) return
+      const el = document.elementFromPoint(event.clientX, event.clientY)
+      const cell = el?.closest?.('[data-minterm]')
+      if (!cell) return
+      const hoverTerm = cell.getAttribute('data-minterm')
+      if (hoverTerm !== dragStartTerm.value) {
+        dragMoved = true
+      }
+      if (dragMoved) {
+        dragPreviewTerms.value = getRectTerms(dragStartTerm.value, hoverTerm, props.variables)
+      }
+    }
+
+    const onPointerUp = () => {
+      if (!isDragging.value) return
+      detachWindowDragListeners()
+      if (dragMoved && dragPreviewTerms.value.length > 1) {
+        suppressNextClick = true
+        setTimeout(() => { suppressNextClick = false }, 50)
+        emit('merge-draft-terms', mergeTermsWithDraft(dragPreviewTerms.value))
+      }
+      isDragging.value = false
+      dragStartTerm.value = null
+      dragPreviewTerms.value = []
+      dragMoved = false
+    }
+
+    const onPointerCancel = () => {
+      detachWindowDragListeners()
+      isDragging.value = false
+      dragStartTerm.value = null
+      dragPreviewTerms.value = []
+      dragMoved = false
+    }
+
     const cellHighlightColor = (minterm) => {
       if (!hoveredGroup.value || !hoveredGroup.value.terms.has(minterm)) return ''
-      return hoveredGroup.value.style.color
+      const override = props.groupOverrides[props.hoveredGroupIndex]
+      return override?.color ?? hoveredGroup.value.style.color
     }
 
     const cellMetrics = ref({ cellW: 0, cellH: 0, offsetX: 0, offsetY: 0, svgWidth: 0, svgHeight: 0 })
@@ -221,11 +347,13 @@ export default {
     })
 
     onUnmounted(() => {
+      detachWindowDragListeners()
       if (ro) ro.disconnect()
     })
 
     watch(() => props.variables, () => nextTick(measureGrid))
     watch(() => props.showGroups, (v) => { if (v) nextTick(measureGrid) })
+    watch(shouldShowOverlay, (v) => { if (v && cellMetrics.value.cellW === 0) nextTick(measureGrid) })
     watch(() => props.hoveredGroupIndex, (idx) => {
       if (idx !== null && cellMetrics.value.cellW === 0) nextTick(measureGrid)
     })
@@ -238,7 +366,14 @@ export default {
       cellMetrics,
       numCols,
       numRows,
-      cellHighlightColor
+      cellHighlightColor,
+      activeDraftTerms,
+      shouldShowOverlay,
+      onCellToggle,
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onPointerCancel,
     }
   }
 }

@@ -1,6 +1,7 @@
 <template>
   <div
     class="kmap-cell"
+    :data-minterm="minterm"
     :class="{
       'value-1': value === '1',
       'value-0': value === '0',

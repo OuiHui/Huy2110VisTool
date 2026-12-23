@@ -298,6 +298,8 @@ export function useCallingConvention() {
   }
 
   const handleKeydown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
     if (event.key === 'ArrowRight') instrNext();
     else if (event.key === 'ArrowLeft') instrPrev();
   };

@@ -8,6 +8,28 @@
     aria-hidden="true"
   >
     <g
+      v-for="hint in renderedHints"
+      :key="`hint-${hint.hi}`"
+      class="kmap-group-layer kmap-group-hint"
+    >
+      <rect
+        v-for="(r, ri) in hint.rects"
+        :key="ri"
+        :x="r.x + 1"
+        :y="r.y + 1"
+        :width="Math.max(0, r.w - 2)"
+        :height="Math.max(0, r.h - 2)"
+        :rx="RADIUS"
+        :ry="RADIUS"
+        fill="#2dd4bf"
+        fill-opacity="0.1"
+        stroke="#2dd4bf"
+        stroke-width="3"
+        stroke-dasharray="7,5"
+      />
+    </g>
+
+    <g
       v-for="item in renderedGroups"
       :key="item.gi"
       :class="{
@@ -15,7 +37,7 @@
         'kmap-group-layer--dimmed': hoveredGroupIndex !== null && !item.isHovered,
         'kmap-group-layer--hovered': item.isHovered,
       }"
-      :style="item.isHovered ? { filter: `drop-shadow(0 0 5px ${item.style.color})` } : null"
+      :style="item.isHovered ? { filter: `drop-shadow(0 0 5px ${item.color})` } : null"
     >
       <rect
         v-for="(r, ri) in item.rects"
@@ -26,12 +48,47 @@
         :height="Math.max(0, r.h - item.inset * 2)"
         :rx="RADIUS"
         :ry="RADIUS"
-        :fill="item.style.color"
-        :fill-opacity="item.isHovered ? 0.28 : 0.14"
-        :stroke="item.style.color"
-        :stroke-width="item.isHovered ? 3.5 : 2.5"
-        :stroke-dasharray="item.isHovered ? item.style.hoverDasharray : item.style.dasharray"
-        :stroke-linecap="item.style.linecap"
+        :fill="item.color"
+        :fill-opacity="item.isHovered ? 0.28 : item.fillOpacity"
+        :stroke="item.color"
+        :stroke-width="item.isHovered ? 3.5 : item.strokeWidth"
+        :stroke-dasharray="item.isHovered ? item.hoverDasharray : item.dasharray"
+        :stroke-linecap="item.linecap"
+      />
+    </g>
+
+    <g v-if="draftRects.length > 0" class="kmap-group-layer">
+      <rect
+        v-for="(r, ri) in draftRects"
+        :key="`draft-${ri}`"
+        :x="r.x + 3"
+        :y="r.y + 3"
+        :width="Math.max(0, r.w - 6)"
+        :height="Math.max(0, r.h - 6)"
+        :rx="RADIUS"
+        :ry="RADIUS"
+        fill="#38bdf8"
+        fill-opacity="0.22"
+        stroke="#38bdf8"
+        stroke-width="2.5"
+        stroke-dasharray="5,4"
+      />
+    </g>
+
+    <g v-if="uncoveredRects.length > 0" class="kmap-group-layer">
+      <rect
+        v-for="(r, ri) in uncoveredRects"
+        :key="`uncov-${ri}`"
+        :x="r.x + 2"
+        :y="r.y + 2"
+        :width="Math.max(0, r.w - 4)"
+        :height="Math.max(0, r.h - 4)"
+        :rx="RADIUS"
+        :ry="RADIUS"
+        fill="none"
+        stroke="#ef4444"
+        stroke-width="2.5"
+        stroke-dasharray="3,3"
       />
     </g>
   </svg>
@@ -76,6 +133,22 @@ export default {
       type: Number,
       default: null,
     },
+    groupOverrides: {
+      type: Array,
+      default: () => [],
+    },
+    draftTerms: {
+      type: Array,
+      default: () => [],
+    },
+    hintGroups: {
+      type: Array,
+      default: () => [],
+    },
+    uncoveredTerms: {
+      type: Array,
+      default: () => [],
+    },
   },
   setup(props) {
     // Gray code position maps:
@@ -104,11 +177,46 @@ export default {
       })
     }
 
-    const coordsToRects = (coords) => {
+    const coordsToPerCellRects = (coords) => {
+      const { cellW, cellH, offsetX, offsetY } = props
+      return coords.map((coord) => ({
+        x: offsetX + coord.c * cellW,
+        y: offsetY + coord.r * cellH,
+        w: cellW,
+        h: cellH,
+      }))
+    }
+
+    const countGaps = (sortedArr) => {
+      let gaps = 0
+      for (let i = 1; i < sortedArr.length; i++) {
+        if (sortedArr[i] !== sortedArr[i - 1] + 1) gaps++
+      }
+      return gaps
+    }
+
+    const isAxisValidForRect = (sortedArr, size) => {
+      const gaps = countGaps(sortedArr)
+      if (gaps === 0) return true
+      return gaps === 1 && sortedArr.includes(0) && sortedArr.includes(size - 1)
+    }
+
+    const coordsToRects = (coords, forcePerCell = false) => {
       if (coords.length === 0) return []
       const rows = [...new Set(coords.map((c) => c.r))].sort((a, b) => a - b)
       const cols = [...new Set(coords.map((c) => c.c))].sort((a, b) => a - b)
       const { cellW, cellH, offsetX, offsetY, numCols, numRows } = props
+
+      // If not a valid contiguous/wrap-around torus rectangle (e.g., L-shape, diagonal, or non-wrap gap),
+      // draw per-cell boxes so the overlay never falsely highlights unselected cells.
+      const isValidTorusRect =
+        coords.length === rows.length * cols.length &&
+        isAxisValidForRect(rows, numRows) &&
+        isAxisValidForRect(cols, numCols)
+
+      if (forcePerCell || !isValidTorusRect) {
+        return coordsToPerCellRects(coords)
+      }
 
       const rowWrap = rows.includes(0) && rows.includes(numRows - 1) && !isContiguous(rows)
       const colWrap = cols.includes(0) && cols.includes(numCols - 1) && !isContiguous(cols)
@@ -162,13 +270,20 @@ export default {
         const isVisible = props.showGroups && props.visibleGroupIndices.has(gi)
         if (!isVisible && !isHovered) return
 
+        const baseStyle = getGroupStyle(gi)
+        const override = props.groupOverrides[gi] || null
         const coords = mintermsToGridCoords(group.terms)
         items.push({
           gi,
           isHovered,
-          style: getGroupStyle(gi),
+          color: override?.color ?? baseStyle.color,
+          dasharray: override?.dasharray ?? baseStyle.dasharray,
+          hoverDasharray: override?.hoverDasharray ?? baseStyle.hoverDasharray,
+          linecap: override?.linecap ?? baseStyle.linecap,
+          fillOpacity: override?.fillOpacity ?? 0.14,
+          strokeWidth: override?.strokeWidth ?? 2.5,
           inset: BASE_INSET + (gi % 3) * STAGGER_STEP,
-          rects: coordsToRects(coords),
+          rects: coordsToRects(coords, Boolean(override?.forcePerCell)),
         })
       })
 
@@ -177,8 +292,29 @@ export default {
       return items
     })
 
+    const renderedHints = computed(() => {
+      if (!props.cellW || !props.cellH || props.hintGroups.length === 0) return []
+      return props.hintGroups.map((hint, hi) => ({
+        hi,
+        rects: coordsToRects(mintermsToGridCoords(hint.terms)),
+      }))
+    })
+
+    const draftRects = computed(() => {
+      if (!props.cellW || !props.cellH || props.draftTerms.length === 0) return []
+      return coordsToRects(mintermsToGridCoords(props.draftTerms))
+    })
+
+    const uncoveredRects = computed(() => {
+      if (!props.cellW || !props.cellH || props.uncoveredTerms.length === 0) return []
+      return coordsToPerCellRects(mintermsToGridCoords(props.uncoveredTerms))
+    })
+
     return {
       renderedGroups,
+      renderedHints,
+      draftRects,
+      uncoveredRects,
       RADIUS,
     }
   },
@@ -204,5 +340,14 @@ export default {
 
 .kmap-group-layer rect {
   transition: fill-opacity 0.15s ease, stroke-width 0.15s ease;
+}
+
+.kmap-group-hint rect {
+  animation: kmap-hint-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes kmap-hint-pulse {
+  0%, 100% { stroke-opacity: 0.95; fill-opacity: 0.12; }
+  50% { stroke-opacity: 0.45; fill-opacity: 0.04; }
 }
 </style>

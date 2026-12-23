@@ -139,6 +139,199 @@
     z-index: 1;
 }
 
+.kmap-root .kmap--draw-mode {
+    user-select: none;
+    touch-action: none;
+}
+
+.kmap-root .kmap--draw-mode .kmap-cell {
+    cursor: crosshair;
+}
+
+/* ── Practice Mode UI ────────────────────────────────── */
+.kmap-root .practice-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+    margin-top: 0.85rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 5px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: rgba(56, 189, 248, 0.06);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.kmap-root .practice-toolbar--editing {
+    border-color: rgba(56, 189, 248, 0.75);
+    background: rgba(56, 189, 248, 0.14);
+}
+
+.kmap-root .practice-wrap-pill {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.08rem 0.38rem;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #99f6e4;
+    background: rgba(45, 212, 191, 0.18);
+    border: 1px solid rgba(45, 212, 191, 0.45);
+    vertical-align: middle;
+}
+
+.kmap-root .practice-draft-chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.74rem;
+    color: #7dd3fc;
+    margin-right: auto;
+}
+
+.kmap-root .practice-summary {
+    margin-top: 0.85rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.kmap-root .practice-summary--pass {
+    border-color: rgba(52, 211, 153, 0.45);
+    background: rgba(16, 185, 129, 0.12);
+    color: #a7f3d0;
+}
+
+.kmap-root .practice-summary--warn {
+    border-color: rgba(251, 191, 36, 0.45);
+    background: rgba(245, 158, 11, 0.1);
+    color: #fde68a;
+}
+
+.kmap-root .practice-summary--error {
+    border-color: rgba(248, 113, 113, 0.45);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fecaca;
+}
+
+.kmap-root .practice-issues-list {
+    margin: 0.45rem 0 0 1.1rem;
+    font-size: 0.79rem;
+    color: var(--text-primary);
+}
+
+.kmap-root .practice-group-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: 4px;
+    margin-bottom: 0.55rem;
+    border-left: 4px solid var(--gt-gold);
+    background: rgba(179, 163, 105, 0.06);
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.kmap-root .practice-group-row--editing {
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.75);
+}
+
+.kmap-root .practice-badge--editing {
+    background: rgba(56, 189, 248, 0.22);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.5);
+}
+
+.kmap-root .practice-group-edit {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 3px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.12rem 0.42rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.kmap-root .practice-group-edit:hover {
+    border-color: #38bdf8;
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.kmap-root .practice-group-header {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.kmap-root .practice-badge {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.12rem 0.4rem;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+
+.kmap-root .practice-badge--valid {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.4);
+}
+
+.kmap-root .practice-badge--invalid {
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.kmap-root .practice-badge--warn {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fcd34d;
+    border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.kmap-root .practice-group-remove {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 3px;
+    font-size: 0.7rem;
+    padding: 0.1rem 0.4rem;
+    cursor: pointer;
+}
+
+.kmap-root .practice-group-remove:hover {
+    border-color: #f87171;
+    color: #fca5a5;
+}
+
+.kmap-root .practice-group-note {
+    font-size: 0.76rem;
+    padding-left: 1.7rem;
+    color: #fde68a;
+    line-height: 1.35;
+}
+
+.kmap-root .practice-group-note--error {
+    color: #fca5a5;
+}
+
+.kmap-root .practice-solution-box {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px dashed var(--border-color);
+}
+
 /* ── Truth Table ─────────────────────────────────────── */
 .kmap-root .truth-table-container {
     overflow-x: auto;

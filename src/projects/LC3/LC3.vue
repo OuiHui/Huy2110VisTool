@@ -2,9 +2,13 @@
 import Lc3SvgContent from './Lc3SvgContent.vue';
 
 import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 'vue';
+import { findPredictionIdByWireId } from './lc3Prediction';
 
     const top = useTemplateRef<HTMLDivElement>("top");
-    const { topInset = 0 } = defineProps<{ topInset?: number }>();
+    const { topInset = 0, predictMode = false } = defineProps<{ topInset?: number; predictMode?: boolean }>();
+    const emit = defineEmits<{
+        'wire-click': [predictionId: string, rawWireId: string];
+    }>();
     const lc3SvgComponent = useTemplateRef<{ svgEl: SVGSVGElement | null }>('lc3SvgComponent');
     const svgEl = computed(() => lc3SvgComponent.value?.svgEl || null);
     const panZoomEl = useTemplateRef<HTMLDivElement>('panZoom');
@@ -52,11 +56,48 @@ import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 
         },
 
         /**
-         * Resets all wires, removing their light-up status.
+         * Resets all wires, removing their light-up and prediction status.
          */
         resetWires() {
             document.querySelectorAll('.wire').forEach(wire => {
-                wire.classList.remove('active');
+                wire.classList.remove(
+                    'active',
+                    'pred-selected',
+                    'pred-correct',
+                    'pred-missed',
+                    'pred-wrong',
+                    ...Array.from(wire.classList.values())
+                        .filter(cls => cls.startsWith("active-"))
+                );
+            });
+        },
+
+        setPredictionHighlights(groups: {
+            selected?: string[];
+            correct?: string[];
+            missed?: string[];
+            wrong?: string[];
+        }) {
+            const predClasses = ['pred-selected', 'pred-correct', 'pred-missed', 'pred-wrong'];
+            document.querySelectorAll('.wire').forEach(wire => {
+                wire.classList.remove(...predClasses);
+            });
+            const apply = (ids: string[] | undefined, cls: string) => {
+                if (!ids) return;
+                for (const id of ids) {
+                    const el = document.getElementById(id);
+                    if (el) el.classList.add(cls);
+                }
+            };
+            apply(groups.selected, 'pred-selected');
+            apply(groups.correct, 'pred-correct');
+            apply(groups.missed, 'pred-missed');
+            apply(groups.wrong, 'pred-wrong');
+        },
+
+        clearPredictionHighlights() {
+            document.querySelectorAll('.wire').forEach(wire => {
+                wire.classList.remove('pred-selected', 'pred-correct', 'pred-missed', 'pred-wrong');
             });
         },
 
@@ -151,12 +192,16 @@ import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 
     let panStartY = 0;
     let panOriginX = 0;
     let panOriginY = 0;
+    let pointerDownTarget: EventTarget | null = null;
+    let didDrag = false;
 
     function onPointerDown(event: PointerEvent) {
         if (event.button !== 0) return;
         const container = panZoomEl.value;
         if (!container) return;
         isPanning.value = true;
+        didDrag = false;
+        pointerDownTarget = event.target;
         panStartX = event.clientX;
         panStartY = event.clientY;
         panOriginX = translateX.value;
@@ -168,14 +213,37 @@ import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 
         if (!isPanning.value) return;
         const deltaX = event.clientX - panStartX;
         const deltaY = event.clientY - panStartY;
+        if (Math.hypot(deltaX, deltaY) > 5) {
+            didDrag = true;
+        }
         applyClampedTranslate(panOriginX + deltaX, panOriginY + deltaY);
+    }
+
+    function resolvePredictionTarget(target: EventTarget | null): { predictionId: string; rawWireId: string } | null {
+        if (!(target instanceof Element)) return null;
+        let el: Element | null = target.closest('.wire[id]');
+        while (el) {
+            const match = findPredictionIdByWireId(el.id);
+            if (match) return { predictionId: match, rawWireId: el.id };
+            el = el.parentElement?.closest('.wire[id]') ?? null;
+        }
+        return null;
     }
 
     function stopPan(event: PointerEvent) {
         if (!isPanning.value) return;
         isPanning.value = false;
         const container = panZoomEl.value;
-        if (container) container.releasePointerCapture(event.pointerId);
+        if (container && container.hasPointerCapture(event.pointerId)) {
+            container.releasePointerCapture(event.pointerId);
+        }
+        if (predictMode && !didDrag && event.type === 'pointerup') {
+            const resolved = resolvePredictionTarget(pointerDownTarget);
+            if (resolved) {
+                emit('wire-click', resolved.predictionId, resolved.rawWireId);
+            }
+        }
+        pointerDownTarget = null;
     }
 
     function handleResize() {
@@ -252,6 +320,9 @@ import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 
     .lc3-panzoom.is-panning {
         cursor: grabbing;
     }
+    .lc3-panzoom.is-predict-mode .wire[id] {
+        cursor: pointer;
+    }
     .lc3-svg { display:block; width:100%; height:100%; transform-origin: 0 0; }
 </style>
 
@@ -260,7 +331,7 @@ import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 
         <div
             ref="panZoom"
             class="lc3-panzoom"
-            :class="{ 'is-panning': isPanning }"
+            :class="{ 'is-panning': isPanning, 'is-predict-mode': predictMode }"
             @wheel="onWheel"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"
