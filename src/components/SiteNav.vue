@@ -53,8 +53,8 @@ function isActive(to: string) {
 .nav-links { display: flex; gap: .35rem; margin: 0; padding: 0; flex-wrap: wrap; }
 .nav-link { position: relative; display: inline-flex; align-items: center; text-decoration: none; padding: .55rem .85rem; font-size: .75rem; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; color: rgba(255,255,255,0.9); border-radius: .6rem; transition: background .25s, color .25s; }
 .nav-link:hover { background: rgba(255,255,255,0.08); color: #fff; }
-.nav-link.active { background: #B3A369; color: #00243f; }
-.nav-link.active:hover { background: #d2c48c; }
+.nav-link.active { background: rgba(179, 163, 105, 0.16); color: #ebd89b; box-shadow: inset 0 -2px 0 #d4b86a; }
+.nav-link.active:hover { background: rgba(179, 163, 105, 0.24); color: #f5e6b3; }
 .skip-link { position: absolute; left: -999px; top: -999px; padding: .75rem 1rem; background: #fff; color: #00243f; border-radius: .5rem; font-weight: 600; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
 .skip-link:focus { left: 0.75rem; top: 0.75rem; z-index: 200; }
 </style>

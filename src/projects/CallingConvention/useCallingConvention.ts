@@ -106,9 +106,21 @@ export function useCallingConvention() {
     let currentAddr = 0x3300;
     const fmt = (a: number) => 'x' + clamp16(a).toString(16).toUpperCase().padStart(4, '0');
 
-    const saveRegs: AsmWithOp[] = [];
-    const restoreRegs: AsmWithOp[] = [];
+    const prologue: AsmWithOp[] = [
+      { text: 'ADD R6, R6, #-1    ; reserve return slot', step: 3, addr: fmt(currentAddr++), microOp: { op: 'push-empty', kind: 'ret-slot', label: 'return value (slot)' } },
+      { text: '', step: -1 },
+      { text: 'ADD R6, R6, #-1', step: 4, addr: fmt(currentAddr++), microOp: { op: 'dec-sp' } },
+      { text: 'STR R7, R6, #0     ; save return address', step: 4, addr: fmt(currentAddr++), microOp: { op: 'str-at-sp', kind: 'saved-r7', label: 'saved R7 (return addr)', value: hex16(0x3000 + numParams.value * 2 + 1) } },
+      { text: '', step: -1 },
+      { text: 'ADD R6, R6, #-1', step: 5, addr: fmt(currentAddr++), microOp: { op: 'dec-sp' } },
+      { text: 'STR R5, R6, #0     ; save old FP', step: 5, addr: fmt(currentAddr++), microOp: { op: 'str-at-sp', kind: 'saved-r5', label: 'saved R5 (old FP)', value: hex16(0xFE10) } },
+      { text: '', step: -1 },
+      { text: 'ADD R5, R6, #-1    ; set new FP', step: 6, addr: fmt(currentAddr++), microOp: { op: 'set-fp' } },
+      { text: `ADD R6, R6, #${-numLocals.value}     ; reserve space for locals`, step: 7, addr: fmt(currentAddr++), microOp: { op: 'alloc-locals', count: numLocals.value, names: localNames.value } },
+      { text: '', step: -1 },
+    ];
 
+    const saveRegs: AsmWithOp[] = [];
     for (let i = 0; i < usedRegs.value.length; i++) {
       const reg = usedRegs.value[i];
       saveRegs.push({
@@ -124,37 +136,6 @@ export function useCallingConvention() {
         microOp: { op: 'str-at-sp', kind: 'saved-reg', label: `saved ${reg}`, value: `Old ${reg}` }
       });
     }
-
-    for (let i = usedRegs.value.length - 1; i >= 0; i--) {
-      const reg = usedRegs.value[i];
-      restoreRegs.push({
-        text: `LDR ${reg}, R6, #0    ; restore ${reg}`,
-        step: 10,
-        addr: fmt(currentAddr++),
-        microOp: { op: 'noop' }
-      });
-      restoreRegs.push({
-        text: 'ADD R6, R6, #1',
-        step: 10,
-        addr: fmt(currentAddr++),
-        microOp: { op: 'inc-sp', count: 1 }
-      });
-    }
-    if (restoreRegs.length) restoreRegs.push({ text: '', step: -1 });
-
-    const prologue: AsmWithOp[] = [
-      { text: 'ADD R6, R6, #-1    ; reserve return slot', step: 3, addr: fmt(currentAddr++), microOp: { op: 'push-empty', kind: 'ret-slot', label: 'return value (slot)' } },
-      { text: '', step: -1 },
-      { text: 'ADD R6, R6, #-1', step: 4, addr: fmt(currentAddr++), microOp: { op: 'dec-sp' } },
-      { text: 'STR R7, R6, #0     ; save return address', step: 4, addr: fmt(currentAddr++), microOp: { op: 'str-at-sp', kind: 'saved-r7', label: 'saved R7 (return addr)', value: hex16(0x3000 + numParams.value * 2 + 1) } },
-      { text: '', step: -1 },
-      { text: 'ADD R6, R6, #-1', step: 5, addr: fmt(currentAddr++), microOp: { op: 'dec-sp' } },
-      { text: 'STR R5, R6, #0     ; save old FP', step: 5, addr: fmt(currentAddr++), microOp: { op: 'str-at-sp', kind: 'saved-r5', label: 'saved R5 (old FP)', value: hex16(0xFE10) } },
-      { text: '', step: -1 },
-      { text: 'ADD R5, R6, #-1    ; set new FP', step: 6, addr: fmt(currentAddr++), microOp: { op: 'set-fp' } },
-      { text: `ADD R6, R6, #${-numLocals.value}     ; reserve space for locals`, step: 7, addr: fmt(currentAddr++), microOp: { op: 'alloc-locals', count: numLocals.value, names: localNames.value } },
-      { text: '', step: -1 },
-    ];
 
     const bodyLines: AsmWithOp[] = [];
     for (const line of bodyAsm.value) {
@@ -175,6 +156,24 @@ export function useCallingConvention() {
           : { op: 'noop' }
       });
     }
+
+    const restoreRegs: AsmWithOp[] = [];
+    for (let i = usedRegs.value.length - 1; i >= 0; i--) {
+      const reg = usedRegs.value[i];
+      restoreRegs.push({
+        text: `LDR ${reg}, R6, #0    ; restore ${reg}`,
+        step: 10,
+        addr: fmt(currentAddr++),
+        microOp: { op: 'noop' }
+      });
+      restoreRegs.push({
+        text: 'ADD R6, R6, #1',
+        step: 10,
+        addr: fmt(currentAddr++),
+        microOp: { op: 'inc-sp', count: 1 }
+      });
+    }
+    if (restoreRegs.length) restoreRegs.push({ text: '', step: -1 });
 
     const epilogue: AsmWithOp[] = [
       { text: `ADD R6, R6, #${numLocals.value}     ; pop locals`, step: 11, addr: fmt(currentAddr++), microOp: { op: 'inc-sp', count: numLocals.value } },

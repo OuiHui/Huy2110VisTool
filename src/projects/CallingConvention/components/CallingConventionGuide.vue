@@ -1,71 +1,151 @@
 <script setup lang="ts">
-defineProps<{
+import { computed, ref, watch } from 'vue';
+
+const props = defineProps<{
   blockIndex: number;
   collapsed: boolean;
 }>();
 
 defineEmits<{
-  'toggle': [];
+  toggle: [];
 }>();
+
+interface GuideStep {
+  num: number;
+  text: string;
+  actor: 'caller' | 'callee';
+}
+
+const buildupSteps: GuideStep[] = [
+  { num: 1, text: 'Push args right-to-left', actor: 'caller' },
+  { num: 2, text: 'JSR/JSRR to callee', actor: 'caller' },
+  { num: 3, text: 'Reserve return slot', actor: 'callee' },
+  { num: 4, text: 'Save return addr (R7)', actor: 'callee' },
+  { num: 5, text: 'Save old FP (R5)', actor: 'callee' },
+  { num: 6, text: 'Set R5 to first local', actor: 'callee' },
+  { num: 7, text: 'Allocate locals', actor: 'callee' },
+  { num: 8, text: 'Save used registers', actor: 'callee' }
+];
+
+const teardownSteps: GuideStep[] = [
+  { num: 9, text: 'Run body / store result', actor: 'callee' },
+  { num: 10, text: 'Restore saved registers', actor: 'callee' },
+  { num: 11, text: 'Pop local variables', actor: 'callee' },
+  { num: 12, text: 'Restore old R5', actor: 'callee' },
+  { num: 13, text: 'Restore old R7', actor: 'callee' },
+  { num: 14, text: 'RET', actor: 'callee' },
+  { num: 15, text: 'Load & pop return val', actor: 'caller' },
+  { num: 16, text: 'Pop arguments', actor: 'caller' }
+];
+
+type Phase = 'buildup' | 'teardown';
+const activePhase = ref<Phase>('buildup');
+
+// Automatically switch to the phase that contains the current blockIndex
+watch(
+  () => props.blockIndex,
+  (idx) => {
+    activePhase.value = idx >= 9 ? 'teardown' : 'buildup';
+  }
+);
+
+const leftCol = computed(() =>
+  activePhase.value === 'buildup' ? buildupSteps.slice(0, 4) : teardownSteps.slice(0, 4)
+);
+const rightCol = computed(() =>
+  activePhase.value === 'buildup' ? buildupSteps.slice(4) : teardownSteps.slice(4)
+);
 </script>
 
 <template>
-  <Card class="cc-guide-card">
-    <template #title>
-      <div class="cc-guide-title-row">
-        <span>Calling Convention Steps</span>
-        <button
-          type="button"
-          class="cc-guide-toggle"
-          @click="$emit('toggle')"
-          :aria-expanded="!collapsed"
-          :title="collapsed ? 'Expand guide' : 'Collapse guide'"
-        >
-          <mdi-chevron-up class="cc-guide-toggle-icon" :class="{ 'cc-guide-toggle-icon--collapsed': collapsed }" />
-        </button>
-      </div>
-    </template>
-    <template #content>
-      <div class="cc-guide-collapse" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
-        <div class="cc-guide-collapse-inner">
-          <div class="cc-guide-collapse-body grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <h3 class="font-bold mb-1 border-b border-slate-700/60 pb-1">Buildup</h3>
-              <div class="mt-2 font-semibold"><span class="cc-caller-text">Caller</span>:</div>
-              <ol class="list-decimal list-inside ml-1 space-y-1">
-                <li :class="['transition-colors', { 'cc-caller-active': blockIndex === 1 }]">Pushes arguments right-to-left</li>
-                <li :class="['transition-colors', { 'cc-caller-active': blockIndex === 2 }]">JSR/JSRR to subroutine</li>
-              </ol>
-              <div class="mt-3 font-semibold">Then, <span class="cc-callee-text">Callee</span>:</div>
-              <ol class="list-decimal list-inside ml-1 space-y-1" start="3">
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 3 }]">Save space for return value</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 4 }]">Save return address (R7)</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 5 }]">Save old frame pointer (R5)</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 6 }]">Set R5</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 7 }]">Allocate locals</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 8 }]">Save Registers</li>
-              </ol>
-            </div>
-            <div>
-              <h3 class="font-bold mb-1 border-b border-slate-700/60 pb-1">Teardown</h3>
-              <div class="mt-2 font-semibold"><span class="cc-callee-text">Callee</span>:</div>
-              <ol class="list-decimal list-inside ml-1 space-y-1" start="9">
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 9 }]">Execute Body / Stores result</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 10 }]">Restores Registers</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 11 }]">Pops all local variables</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 12 }]">Restores R5</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 13 }]">Restores R7</li>
-                <li :class="['transition-colors', { 'cc-callee-active': blockIndex === 14 }]">RET</li>
-              </ol>
-              <div class="mt-3 font-semibold">Then, <span class="cc-caller-text">Caller</span>:</div>
-              <ol class="list-decimal list-inside ml-1 space-y-1" start="15">
-                <li :class="['transition-colors', { 'cc-caller-active': blockIndex === 15 }]">Loads return value</li>
-                <li :class="['transition-colors', { 'cc-caller-active': blockIndex === 16 }]">Pops return value and arguments</li>
-              </ol>
-            </div>
-          </div>
+  <div class="cc-guide">
+    <div class="cc-pane-header cc-guide-bar">
+      <div class="cc-guide-bar-left">
+        <span>Protocol Checklist</span>
+        <div class="cc-phase-tabs" role="tablist" aria-label="Calling convention phase">
+          <button
+            type="button"
+            role="tab"
+            class="cc-phase-tab"
+            :class="{ active: activePhase === 'buildup' }"
+            :aria-selected="activePhase === 'buildup'"
+            @click="activePhase = 'buildup'"
+          >
+            Buildup <span class="cc-mono">1&ndash;8</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="cc-phase-tab"
+            :class="{ active: activePhase === 'teardown' }"
+            :aria-selected="activePhase === 'teardown'"
+            @click="activePhase = 'teardown'"
+          >
+            Teardown <span class="cc-mono">9&ndash;16</span>
+          </button>
         </div>
       </div>
-    </template>
-  </Card>
+
+      <button
+        type="button"
+        class="cc-guide-icon-btn"
+        @click="$emit('toggle')"
+        :aria-expanded="!collapsed"
+        :title="collapsed ? 'Expand checklist' : 'Collapse checklist'"
+      >
+        <mdi-chevron-up
+          class="cc-guide-chevron"
+          :class="{ 'is-collapsed': collapsed }"
+        />
+      </button>
+    </div>
+
+    <div
+      class="cc-guide-collapse"
+      :class="{ 'is-collapsed': collapsed }"
+      :aria-hidden="collapsed"
+    >
+      <div class="cc-guide-collapse-inner">
+        <div class="cc-guide-grid-compact">
+          <ol class="cc-guide-list">
+            <li
+              v-for="s in leftCol"
+              :key="s.num"
+              class="cc-guide-item"
+              :class="[
+                s.actor,
+                {
+                  active: blockIndex === s.num,
+                  done: blockIndex > s.num
+                }
+              ]"
+            >
+              <span class="cc-guide-num cc-mono">{{ String(s.num).padStart(2, '0') }}</span>
+              <span class="cc-guide-text">{{ s.text }}</span>
+              <span class="cc-guide-actor">{{ s.actor }}</span>
+            </li>
+          </ol>
+
+          <ol class="cc-guide-list">
+            <li
+              v-for="s in rightCol"
+              :key="s.num"
+              class="cc-guide-item"
+              :class="[
+                s.actor,
+                {
+                  active: blockIndex === s.num,
+                  done: blockIndex > s.num
+                }
+              ]"
+            >
+              <span class="cc-guide-num cc-mono">{{ String(s.num).padStart(2, '0') }}</span>
+              <span class="cc-guide-text">{{ s.text }}</span>
+              <span class="cc-guide-actor">{{ s.actor }}</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
