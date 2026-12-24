@@ -455,6 +455,7 @@
             <feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_1" result="shape"/>
             </filter>
             </defs>
+            <slot />
   </svg>
 </template>
 

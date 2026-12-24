@@ -145,7 +145,7 @@ const sequences: Record<string, MacroData> = {
                 "MDR selector",
                 "MDR (shape)"
             ], [
-                "1 (Gate.MDR)",
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -358,7 +358,7 @@ const sequences: Record<string, MacroData> = {
         ]
     },
     "AND_REG": {
-        "label": "ADD (reg)",
+        "label": "AND (reg)",
         "pseudocode": pseudocode`
             if (bit[5] == 0)
                 ${["DR = SR1 & SR2;", 0]}
@@ -535,9 +535,11 @@ const sequences: Record<string, MacroData> = {
                 "MDRMUX selector",
                 "MDRMUX (shape)",
                 "MDRMUX to MDR",
+                "1 (LD.MDR)",
                 "MDR selector",
                 "MDR (shape)"
             ], [
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -635,9 +637,11 @@ const sequences: Record<string, MacroData> = {
                 "MDRMUX selector",
                 "MDRMUX (shape)",
                 "MDRMUX to MDR",
+                "1 (LD.MDR)",
                 "MDR selector",
                 "MDR (shape)"
             ], [
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -660,9 +664,11 @@ const sequences: Record<string, MacroData> = {
                 "MDRMUX selector",
                 "MDRMUX (shape)",
                 "MDRMUX to MDR",
+                "1 (LD.MDR)",
                 "MDR selector",
                 "MDR (shape)"
             ], [
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -772,6 +778,7 @@ const sequences: Record<string, MacroData> = {
                 "MDR selector",
                 "MDR (shape)"
             ], [
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -803,7 +810,7 @@ const sequences: Record<string, MacroData> = {
         ],
         "cycleDescriptions": [
             "Compute BaseR + offset and load MAR.",
-            "Read memory value into.MDR.",
+            "Read memory value into MDR.",
             "Write MDR to DR and update CC."
         ]
     },
@@ -959,9 +966,11 @@ const sequences: Record<string, MacroData> = {
                 "MDRMUX selector",
                 "MDRMUX (shape)",
                 "MDRMUX to MDR",
+                "1 (LD.MDR)",
                 "MDR selector",
                 "MDR (shape)"
             ], [
+                "1 (GateMDR text)",
                 "GateMDR selector",
                 "GateMDR (shape)",
                 "MDR to BUS",
@@ -1251,6 +1260,7 @@ const sequences: Record<string, MacroData> = {
                 "ADDR to MUXES (joint)",
                 "ADDR to PCMUX (2)",
                 "ADDR to PCMUX (3)",
+                "01 (PCMUX selector)",
                 "PCMUX selector",
                 "PCMUX (shape)",
                 "PCMUX to PC",
@@ -1312,6 +1322,7 @@ const sequences: Record<string, MacroData> = {
                 "ADDR to MUXES (joint)",
                 "ADDR to PCMUX (2)",
                 "ADDR to PCMUX (3)",
+                "01 (PCMUX selector)",
                 "PCMUX selector",
                 "PCMUX (shape)",
                 "PCMUX to PC",
@@ -1375,6 +1386,7 @@ const sequences: Record<string, MacroData> = {
                 "ADDR to MUXES (joint)",
                 "ADDR to PCMUX (2)",
                 "ADDR to PCMUX (3)",
+                "01 (PCMUX selector)",
                 "PCMUX selector",
                 "PCMUX (shape)",
                 "PCMUX to PC",

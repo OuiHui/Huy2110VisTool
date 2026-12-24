@@ -1,17 +1,40 @@
 <script setup lang="ts">
 import Lc3SvgContent from './Lc3SvgContent.vue';
+import ComponentHoverTooltip from './ComponentHoverTooltip.vue';
 
-import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 'vue';
-import { findPredictionIdByWireId } from './lc3Prediction';
+import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed, watch } from 'vue';
+import { findPredictionTargetByWireId, type WirePredictionTarget } from './lc3Prediction';
+import {
+    INSPECT_HIGHLIGHT_IDS,
+    buildInspectTooltip,
+    findInspectTarget,
+    type InspectComponentId,
+} from './hoverInspect';
+import type { Lc3LiveSnapshot, MacroSampleData } from './sampleData';
 
     const top = useTemplateRef<HTMLDivElement>("top");
-    const { topInset = 0, predictMode = false } = defineProps<{ topInset?: number; predictMode?: boolean }>();
+    const {
+        topInset = 0,
+        predictMode = false,
+        liveSample = undefined,
+        liveSnapshot = undefined,
+        activeCycleWires = undefined,
+        showLiveValues = false,
+    } = defineProps<{
+        topInset?: number;
+        predictMode?: boolean;
+        liveSample?: MacroSampleData;
+        liveSnapshot?: Lc3LiveSnapshot;
+        activeCycleWires?: Set<string>;
+        showLiveValues?: boolean;
+    }>();
     const emit = defineEmits<{
-        'wire-click': [predictionId: string, rawWireId: string];
+        'wire-click': [target: WirePredictionTarget, rawWireId: string];
     }>();
     const lc3SvgComponent = useTemplateRef<{ svgEl: SVGSVGElement | null }>('lc3SvgComponent');
     const svgEl = computed(() => lc3SvgComponent.value?.svgEl || null);
     const panZoomEl = useTemplateRef<HTMLDivElement>('panZoom');
+    const tooltipWrapEl = useTemplateRef<HTMLDivElement>('tooltipWrap');
     const scale = ref(1);
     const translateX = ref(0);
     const translateY = ref(0);
@@ -20,13 +43,74 @@ import { findPredictionIdByWireId } from './lc3Prediction';
     const baseHeight = ref(0);
     const minScale = 0.6;
     const maxScale = 2.5;
+
+    // Hover inspection state
+    const hoveredId = ref<InspectComponentId | null>(null);
+    const tooltipX = ref(0);
+    const tooltipY = ref(0);
+    const canInspect = computed(() => Boolean(showLiveValues && liveSample && liveSnapshot));
+    const hoveredTooltip = computed(() => {
+        if (!canInspect.value || !hoveredId.value || !liveSample || !liveSnapshot) return null;
+        return buildInspectTooltip(
+            hoveredId.value,
+            liveSample,
+            liveSnapshot,
+            activeCycleWires ?? new Set<string>()
+        );
+    });
+
+    function clearHoverHighlight() {
+        document.querySelectorAll('.inspect-hover').forEach((el) => el.classList.remove('inspect-hover'));
+    }
+
+    function applyHoverHighlight(id: InspectComponentId | null) {
+        clearHoverHighlight();
+        if (!id) return;
+        const ids = INSPECT_HIGHLIGHT_IDS[id];
+        if (!ids) return;
+        for (const elId of ids) {
+            const el = document.getElementById(elId);
+            if (el) el.classList.add('inspect-hover');
+        }
+    }
+
+    function clearHoverState() {
+        hoveredId.value = null;
+        clearHoverHighlight();
+    }
+
+    watch([() => showLiveValues, () => liveSample?.macroKey], () => {
+        if (!canInspect.value) clearHoverState();
+    });
+
+    function positionTooltip(clientX: number, clientY: number) {
+        const container = panZoomEl.value;
+        if (!container) return;
+        const rect = container.getBoundingClientRect();
+        const rawX = clientX - rect.left;
+        const rawY = clientY - rect.top;
+        const tipRect = tooltipWrapEl.value?.getBoundingClientRect();
+        const tipW = tipRect?.width || 300;
+        const tipH = tipRect?.height || 180;
+        const offset = 18;
+        const pad = 10;
+
+        let x = rawX + offset;
+        let y = rawY + offset;
+        if (x + tipW > rect.width - pad) x = rawX - tipW - offset;
+        if (y + tipH > rect.height - pad) y = rawY - tipH - offset;
+        x = Math.max(pad, Math.min(x, rect.width - tipW - pad));
+        y = Math.max(pad, Math.min(y, rect.height - tipH - pad));
+        tooltipX.value = x;
+        tooltipY.value = y;
+    }
+
     defineExpose({
         /**
          * Activates the wire with the given ID, causing it to light up.
          * @param wireId ID of the wire to activate.
          */
         activateWire(wireId: string, cycle: number) {
-                // Activate selected wire
             const wire = document.getElementById(wireId);
             if (wire) {
                 wire.classList.remove(
@@ -210,21 +294,44 @@ import { findPredictionIdByWireId } from './lc3Prediction';
     }
 
     function onPointerMove(event: PointerEvent) {
-        if (!isPanning.value) return;
-        const deltaX = event.clientX - panStartX;
-        const deltaY = event.clientY - panStartY;
-        if (Math.hypot(deltaX, deltaY) > 5) {
-            didDrag = true;
+        if (isPanning.value) {
+            const deltaX = event.clientX - panStartX;
+            const deltaY = event.clientY - panStartY;
+            if (Math.hypot(deltaX, deltaY) > 5) {
+                didDrag = true;
+                clearHoverState();
+            }
+            applyClampedTranslate(panOriginX + deltaX, panOriginY + deltaY);
+            return;
         }
-        applyClampedTranslate(panOriginX + deltaX, panOriginY + deltaY);
+        if (!canInspect.value) {
+            if (hoveredId.value) clearHoverState();
+            return;
+        }
+        const target = findInspectTarget(event.target);
+        if (target !== hoveredId.value) {
+            hoveredId.value = target;
+            applyHoverHighlight(target);
+            if (target) {
+                positionTooltip(event.clientX, event.clientY);
+                nextTick(() => positionTooltip(event.clientX, event.clientY));
+            }
+        } else if (target) {
+            positionTooltip(event.clientX, event.clientY);
+        }
     }
 
-    function resolvePredictionTarget(target: EventTarget | null): { predictionId: string; rawWireId: string } | null {
+    function onPointerLeave(event: PointerEvent) {
+        clearHoverState();
+        stopPan(event);
+    }
+
+    function resolvePredictionTarget(target: EventTarget | null): { target: WirePredictionTarget; rawWireId: string } | null {
         if (!(target instanceof Element)) return null;
         let el: Element | null = target.closest('.wire[id]');
         while (el) {
-            const match = findPredictionIdByWireId(el.id);
-            if (match) return { predictionId: match, rawWireId: el.id };
+            const match = findPredictionTargetByWireId(el.id);
+            if (match) return { target: match, rawWireId: el.id };
             el = el.parentElement?.closest('.wire[id]') ?? null;
         }
         return null;
@@ -240,7 +347,7 @@ import { findPredictionIdByWireId } from './lc3Prediction';
         if (predictMode && !didDrag && event.type === 'pointerup') {
             const resolved = resolvePredictionTarget(pointerDownTarget);
             if (resolved) {
-                emit('wire-click', resolved.predictionId, resolved.rawWireId);
+                emit('wire-click', resolved.target, resolved.rawWireId);
             }
         }
         pointerDownTarget = null;
@@ -261,9 +368,8 @@ import { findPredictionIdByWireId } from './lc3Prediction';
                     requestAnimationFrame(() => attemptCrop(tries + 1));
                     return;
                 }
-                // Use asymmetric padding so we trim tight on the right while keeping a tiny left gutter
-                const padLeft = 2;   // minimal breathing room
-                const padRight = 0;  // trim flush on the right per user request
+                const padLeft = 2;
+                const padRight = 0;
                 const padTop = 50;
                 const padBottom = 0;
                 const x = Math.floor(bbox.x - padLeft);
@@ -271,7 +377,7 @@ import { findPredictionIdByWireId } from './lc3Prediction';
                 const w = Math.ceil(bbox.width + padLeft + padRight);
                 const h = Math.ceil(bbox.height + padTop + padBottom);
                 svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
-                svg.removeAttribute('height'); // allow responsive height
+                svg.removeAttribute('height');
                 resetPanZoom();
             } catch (e) {
                 if (tries < 10) requestAnimationFrame(() => attemptCrop(tries + 1));
@@ -284,6 +390,7 @@ import { findPredictionIdByWireId } from './lc3Prediction';
 
     onUnmounted(() => {
         window.removeEventListener('resize', handleResize);
+        clearHoverHighlight();
     });
 </script>
 
@@ -311,6 +418,7 @@ import { findPredictionIdByWireId } from './lc3Prediction';
         height: 100%;
     }
     .lc3-panzoom {
+        position: relative;
         width: 100%;
         height: 100%;
         overflow: hidden;
@@ -323,7 +431,16 @@ import { findPredictionIdByWireId } from './lc3Prediction';
     .lc3-panzoom.is-predict-mode .wire[id] {
         cursor: pointer;
     }
+    .lc3-panzoom.is-inspecting {
+        cursor: help;
+    }
     .lc3-svg { display:block; width:100%; height:100%; transform-origin: 0 0; }
+    .lc3-tooltip-layer {
+        position: absolute;
+        z-index: 50;
+        pointer-events: none;
+        line-height: normal;
+    }
 </style>
 
 <template>
@@ -331,18 +448,35 @@ import { findPredictionIdByWireId } from './lc3Prediction';
         <div
             ref="panZoom"
             class="lc3-panzoom"
-            :class="{ 'is-panning': isPanning, 'is-predict-mode': predictMode }"
+            :class="{
+                'is-panning': isPanning,
+                'is-predict-mode': predictMode,
+                'is-inspecting': !isPanning && !predictMode && !!hoveredId,
+            }"
             @wheel="onWheel"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"
             @pointerup="stopPan"
-            @pointerleave="stopPan"
+            @pointerleave="onPointerLeave"
         >
             <Lc3SvgContent
                 ref="lc3SvgComponent"
                 class="lc3-svg"
                 :style="{ transform: `translate(${translateX}px, ${translateY}px) scale(${scale})` }"
             />
+
+            <div
+                v-if="hoveredTooltip && liveSample && liveSnapshot"
+                ref="tooltipWrap"
+                class="lc3-tooltip-layer"
+                :style="{ left: `${tooltipX}px`, top: `${tooltipY}px` }"
+            >
+                <ComponentHoverTooltip
+                    :data="hoveredTooltip"
+                    :sample="liveSample"
+                    :snapshot="liveSnapshot"
+                />
+            </div>
         </div>
     </div>
 </template>

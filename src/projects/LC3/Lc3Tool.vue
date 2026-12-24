@@ -1,21 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue';
-// Adjusted paths: all LC3 tool resources are now siblings inside projects/LC3
-// Use the canonical LC3 datapath SVG component from the projects/LC3 directory
+import { computed, ref, onMounted, onUnmounted } from 'vue';
 import LC3 from './LC3.vue';
 import Pseudocode from './Pseudocode.vue';
 import InstructionFormat from './InstructionFormat.vue';
+import LiveValuesPanel from './LiveValuesPanel.vue';
 import SEQUENCE_DATA from './sequences';
 import { INSTRUCTION_FORMATS_BY_MACRO } from './instructionFormats';
 import {
   PREDICTION_CATEGORIES,
   PREDICTION_ITEMS,
   extractExpectedSignals,
+  formatPredictionEntry,
+  getOptionLabel,
+  getOptionOnlyWireIds,
   getPredictionItem,
-  getWireIdsForItems,
+  getWireIdsForEntries,
   gradePrediction,
   type PredictionGrade,
+  type PredictionItem,
+  type WirePredictionTarget,
 } from './lc3Prediction';
+import { computeLiveSnapshot, getMacroSample, hex4 } from './sampleData';
+import { getFormatSegmentSublabels } from './hoverInspect';
 import './Lc3Tool.css';
 
 const DEFAULT_ACTIVE_WIRE_TIME = 200;
@@ -25,7 +31,6 @@ const activeWireTime = computed(() => {
   const scale = Math.pow(4, speedScale.value / 100) / 2;
   return DEFAULT_ACTIVE_WIRE_TIME / scale;
 });
-// Replace problematic template ref typing with generic HTMLElement fallback to silence TS error if vue shim not yet loaded.
 const lc3Diagram = ref<any>();
 const wireState = ref({
   wires: [] as string[],
@@ -41,19 +46,43 @@ const isLoopDone = computed(() => wireState.value.step >= wireState.value.wires.
 const canStepBack = computed(() => wireState.value.step > 0);
 const macroCycleCount = computed(() => wireState.value.macro ? SEQUENCE_DATA[wireState.value.macro].sequence.length : undefined);
 const showPseudocode = ref(true);
+const showValues = ref(true);
 const showInstructionFormat = ref(false);
 const predictMode = ref(false);
-const selectedPredictionIds = ref<Set<string>>(new Set());
+const selectedPredictionValues = ref<Map<string, string>>(new Map());
 const predictGrade = ref<PredictionGrade | null>(null);
 const predictRevealed = ref(false);
 const predictStats = ref({ checked: 0, perfect: 0, totalAccuracy: 0 });
 const hasSidebar = computed(() => (showPseudocode.value || predictMode.value) && !!currentSequence.value?.pseudocode);
 
-// Derive current sequence entry (typed as any fallback) to simplify template typing
 const currentSequence = computed(() => wireState.value.macro ? (SEQUENCE_DATA as any)[wireState.value.macro] : undefined);
 const currentFormat = computed(() => {
   if (!wireState.value.macro) return undefined;
   return INSTRUCTION_FORMATS_BY_MACRO[wireState.value.macro];
+});
+const currentSample = computed(() => getMacroSample(wireState.value.macro));
+const currentLiveSnapshot = computed(() =>
+  computeLiveSnapshot(wireState.value.macro, wireState.value.wires, wireState.value.step, CYCLE_BREAK)
+);
+const formatHexLabel = computed(() => {
+  if (!showValues.value || !currentSample.value) return undefined;
+  return `IR = ${hex4(currentSample.value.irValue)}`;
+});
+const formatSublabels = computed(() => {
+  if (!showValues.value || !currentSample.value) return undefined;
+  return getFormatSegmentSublabels(currentSample.value.macroKey, currentSample.value.irValue);
+});
+const activeCycleWiresSet = computed<Set<string>>(() => {
+  // Never leak unrevealed cycle wires while awaiting a prediction answer
+  if (predictAwaitingAnswer.value || wireState.value.step === 0) return new Set();
+  const wires = wireState.value.wires;
+  const end = Math.min(wireState.value.step, wires.length);
+  const effectiveEnd = wires[end - 1] === CYCLE_BREAK ? end - 1 : end;
+  let start = effectiveEnd;
+  while (start > 0 && wires[start - 1] !== CYCLE_BREAK) {
+    start--;
+  }
+  return new Set(wires.slice(start, effectiveEnd));
 });
 const predictCycleIndex = computed(() => {
   if (!predictMode.value || !wireState.value.macro || !currentSequence.value) return -1;
@@ -115,28 +144,23 @@ let lastWireActivate = 0;
 function handleKeydown(event: KeyboardEvent) {
   if (event.code === 'Escape') (document.activeElement as HTMLElement)?.blur();
   const isArrow = event.code === 'ArrowLeft' || event.code === 'ArrowRight';
-  if (!isArrow) return; // only care about horizontal arrows
+  if (!isArrow) return;
 
   const target = event.target as HTMLElement | null;
-  // If target is a slider/input we let it handle arrows (range adjustment / caret move)
-  if (target && (target.closest('.p-slider') || ['INPUT','TEXTAREA','SELECT'].includes(target.tagName))) return;
+  if (target && (target.closest('.p-slider') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
 
-  // Stop Menubar (or any other widget) from performing its own arrow navigation
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation?.();
 
-  // If focus is currently on a menubar item, blur it so it doesn't re-enter nav mode
   if (target && target.closest('.p-menubar')) (target as HTMLElement).blur();
 
-  // Only step if a macro is active
   if (wireState.value.macro) {
     if (predictAwaitingAnswer.value) return;
     pauseDiagramLoop();
     if (event.code === 'ArrowLeft') stepBack(); else stepFwd();
   }
 }
-// Use capture phase so we intercept before PrimeVue Menubar key handlers
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown, true);
 });
@@ -189,14 +213,14 @@ function getStepAtCycleStart(targetCycle: number): number {
   return wireState.value.wires.length;
 }
 function resetPredictionForCycle() {
-  selectedPredictionIds.value = new Set();
+  selectedPredictionValues.value = new Map();
   predictGrade.value = null;
   predictRevealed.value = false;
   lc3Diagram.value?.clearPredictionHighlights();
 }
 function syncSelectionHighlights() {
   if (!predictMode.value || predictRevealed.value) return;
-  const wireIds = getWireIdsForItems(selectedPredictionIds.value);
+  const wireIds = getWireIdsForEntries(selectedPredictionValues.value.entries());
   lc3Diagram.value?.setPredictionHighlights({ selected: wireIds });
 }
 function jumpToCycleStart(targetCycle: number) {
@@ -230,19 +254,48 @@ function togglePredictMode() {
 }
 function togglePredictionItem(id: string) {
   if (!predictAwaitingAnswer.value) return;
-  const next = new Set(selectedPredictionIds.value);
+  const next = new Map(selectedPredictionValues.value);
   if (next.has(id)) next.delete(id);
-  else next.add(id);
-  selectedPredictionIds.value = next;
+  else next.set(id, '');
+  selectedPredictionValues.value = next;
   syncSelectionHighlights();
 }
-function onDiagramWireClick(predictionId: string) {
+function selectPredictionOption(id: string, value: string) {
   if (!predictAwaitingAnswer.value) return;
-  togglePredictionItem(predictionId);
+  const next = new Map(selectedPredictionValues.value);
+  if (next.get(id) === value) next.delete(id);
+  else next.set(id, value);
+  selectedPredictionValues.value = next;
+  syncSelectionHighlights();
+}
+function onDiagramWireClick(target: WirePredictionTarget) {
+  if (!predictAwaitingAnswer.value) return;
+  const item = getPredictionItem(target.id);
+  if (!item) return;
+  if (item.options && item.options.length > 0) {
+    if (target.value !== undefined) {
+      selectPredictionOption(item.id, target.value);
+      return;
+    }
+    // Clicking the mux shape cycles through off -> opt[0] -> opt[1] -> ... -> off
+    const currentVal = selectedPredictionValues.value.get(item.id);
+    const next = new Map(selectedPredictionValues.value);
+    if (currentVal === undefined) {
+      next.set(item.id, item.options[0].value);
+    } else {
+      const idx = item.options.findIndex((o) => o.value === currentVal);
+      if (idx === -1 || idx === item.options.length - 1) next.delete(item.id);
+      else next.set(item.id, item.options[idx + 1].value);
+    }
+    selectedPredictionValues.value = next;
+    syncSelectionHighlights();
+    return;
+  }
+  togglePredictionItem(item.id);
 }
 function clearPredictionSelection() {
   if (!predictAwaitingAnswer.value) return;
-  selectedPredictionIds.value = new Set();
+  selectedPredictionValues.value = new Map();
   lc3Diagram.value?.clearPredictionHighlights();
 }
 function revealCurrentCycleWires() {
@@ -255,15 +308,25 @@ function revealCurrentCycleWires() {
   }
 }
 function applyPredictionFeedbackHighlights(grade: PredictionGrade) {
+  const correctWires = getWireIdsForEntries(grade.correct.map((e) => [e.id, e.value]));
+  const missedEntries: Array<[string, string]> = [
+    ...grade.missed.map((e): [string, string] => [e.id, e.value]),
+    ...grade.wrongValue.map((e): [string, string] => [e.id, e.expectedValue]),
+  ];
+  const missedWires = getWireIdsForEntries(missedEntries);
+  const wrongWires = [
+    ...getWireIdsForEntries(grade.wrong.map((e) => [e.id, e.value])),
+    ...grade.wrongValue.flatMap((e) => getOptionOnlyWireIds(e.id, e.selectedValue)),
+  ];
   lc3Diagram.value?.setPredictionHighlights({
-    correct: getWireIdsForItems(grade.correct),
-    missed: getWireIdsForItems(grade.missed),
-    wrong: getWireIdsForItems(grade.wrong),
+    correct: correctWires,
+    missed: missedWires,
+    wrong: wrongWires,
   });
 }
 function checkPrediction() {
   if (!predictAwaitingAnswer.value) return;
-  const grade = gradePrediction(selectedPredictionIds.value, currentExpected.value.expectedIds);
+  const grade = gradePrediction(selectedPredictionValues.value, currentExpected.value.expectedValues);
   predictGrade.value = grade;
   predictRevealed.value = true;
   predictStats.value = {
@@ -278,8 +341,9 @@ function revealPredictionAnswer() {
   if (!predictAwaitingAnswer.value) return;
   predictGrade.value = {
     correct: [],
+    wrongValue: [],
     wrong: [],
-    missed: Array.from(currentExpected.value.expectedIds),
+    missed: Array.from(currentExpected.value.expectedValues.entries()).map(([id, value]) => ({ id, value })),
     isPerfect: false,
     accuracy: 0,
   };
@@ -291,14 +355,13 @@ function advanceAfterPrediction() {
   if (!predictMode.value || !currentSequence.value) return;
   const nextCycle = predictCycleIndex.value + 1;
   if (nextCycle >= currentSequence.value.sequence.length) {
-    // Finish final cycle cleanly in normal view colors
     lc3Diagram.value?.clearPredictionHighlights();
     if (wireState.value.step < wireState.value.wires.length && wireState.value.wires[wireState.value.step] === CYCLE_BREAK) {
       stepFwd();
     }
     predictGrade.value = null;
     predictRevealed.value = false;
-    selectedPredictionIds.value = new Set();
+    selectedPredictionValues.value = new Map();
     return;
   }
   jumpToCycleStart(nextCycle);
@@ -306,17 +369,40 @@ function advanceAfterPrediction() {
 }
 function getPredictionChipClass(id: string) {
   if (!predictRevealed.value) {
-    return { 'is-selected': selectedPredictionIds.value.has(id) };
+    return { 'is-selected': selectedPredictionValues.value.has(id) };
   }
-  const isExpected = currentExpected.value.expectedIds.has(id);
-  const isSelected = selectedPredictionIds.value.has(id);
+  const isExpected = currentExpected.value.expectedValues.has(id);
+  const isSelected = selectedPredictionValues.value.has(id);
   if (isExpected && isSelected) return { 'is-correct': true };
   if (isExpected && !isSelected) return { 'is-missed': true };
   if (!isExpected && isSelected) return { 'is-wrong': true };
   return {};
 }
-function getPredictionItemLabel(id: string) {
-  return getPredictionItem(id)?.label ?? id;
+function getOptionChipClass(id: string, value: string) {
+  const selectedVal = selectedPredictionValues.value.get(id);
+  if (!predictRevealed.value) {
+    return { 'is-selected': selectedVal === value };
+  }
+  const expectedVal = currentExpected.value.expectedValues.get(id);
+  if (expectedVal === value && selectedVal === value) return { 'is-correct': true };
+  if (expectedVal === value && selectedVal !== value) return { 'is-missed': true };
+  if (expectedVal !== value && selectedVal === value) return { 'is-wrong': true };
+  return {};
+}
+function getMuxRowClass(item: PredictionItem) {
+  if (!predictRevealed.value) {
+    return { 'is-picked': selectedPredictionValues.value.has(item.id) };
+  }
+  const expectedVal = currentExpected.value.expectedValues.get(item.id);
+  const selectedVal = selectedPredictionValues.value.get(item.id);
+  if (expectedVal !== undefined && selectedVal === expectedVal) return { 'is-correct': true };
+  if (expectedVal !== undefined && selectedVal !== expectedVal) return { 'is-missed': true };
+  if (expectedVal === undefined && selectedVal !== undefined) return { 'is-wrong': true };
+  return {};
+}
+function formatWrongValue(entry: { id: string; selectedValue: string; expectedValue: string }) {
+  const label = getPredictionItem(entry.id)?.label ?? entry.id;
+  return `${label}: picked ${getOptionLabel(entry.id, entry.selectedValue)}, expected ${getOptionLabel(entry.id, entry.expectedValue)}`;
 }
 function startDiagramLoop(pauseAt: 'end' | 'cycle' = 'end') {
   if (predictAwaitingAnswer.value) return;
@@ -365,7 +451,6 @@ function activateMacro(key: string) {
     showPseudocode.value = true;
     resetPredictionForCycle();
   }
-  // Remove focus from the menu item so global arrow key listener handles stepping
   (document.activeElement as HTMLElement | null)?.blur();
 }
 function goToCycle(targetCycle: number) {
@@ -378,8 +463,7 @@ function goToCycle(targetCycle: number) {
   }
   pauseDiagramLoop();
   resetDiagramLoop(true);
-  
-  // Find the step index of the targetCycle-th CYCLE_BREAK to stop just before processing it.
+
   let breakCount = 0;
   let targetStep = wireState.value.wires.length;
   for (let i = 0; i < wireState.value.wires.length; i++) {
@@ -411,20 +495,38 @@ function goToCycle(targetCycle: number) {
         <div class="instruction-format-wrap" :class="{ collapsed: !showInstructionFormat || !currentFormat }">
           <Card v-if="currentFormat" class="instruction-format-card">
             <template #title>
-              <div class="w-full flex items-baseline gap-2">
-                <span>Instruction Format:</span>
-                <span class="font-mono text-sm text-surface-600 dark:text-surface-300">
-                  {{ currentSequence?.label ?? currentFormat.title }}
+              <div class="w-full flex items-baseline justify-between gap-3 flex-wrap">
+                <div class="flex items-baseline gap-2">
+                  <span>Instruction Format:</span>
+                  <span class="font-mono text-sm text-surface-600 dark:text-surface-300">
+                    {{ currentSequence?.label ?? currentFormat.title }}
+                  </span>
+                </div>
+                <span
+                  v-if="formatHexLabel"
+                  class="font-mono text-xs sm:text-sm font-semibold px-2 py-0.5 rounded bg-primary-500/12 text-primary-700 dark:text-primary-300 border border-primary-500/25 whitespace-nowrap"
+                >
+                  {{ formatHexLabel }}
                 </span>
               </div>
             </template>
             <template #content>
               <div class="pt-2">
-                <InstructionFormat :format="currentFormat" />
+                <InstructionFormat
+                  :format="currentFormat"
+                  :sublabels="formatSublabels"
+                />
               </div>
             </template>
           </Card>
         </div>
+        <LiveValuesPanel
+          v-if="showValues && currentSample && currentLiveSnapshot"
+          :sample="currentSample"
+          :snapshot="currentLiveSnapshot"
+          :hidden-for-predict="predictAwaitingAnswer"
+          :predict-cycle-number="predictCycleIndex + 1"
+        />
         <div class="lc3-main">
           <div class="lc3-diagram-area">
             <LC3
@@ -432,6 +534,10 @@ function goToCycle(targetCycle: number) {
               class="lc3-resized"
               :class="{ 'lc3-resized-full': !hasSidebar }"
               :predict-mode="predictAwaitingAnswer"
+              :live-sample="currentSample"
+              :live-snapshot="currentLiveSnapshot"
+              :active-cycle-wires="activeCycleWiresSet"
+              :show-live-values="showValues"
               @wire-click="onDiagramWireClick"
             />
           </div>
@@ -450,9 +556,8 @@ function goToCycle(targetCycle: number) {
               </div>
             </template>
             <template #content>
-              <div class="lc3-codebox">
+              <div v-show="showPseudocode || predictMode" class="lc3-codebox">
                 <Pseudocode
-                  v-show="showPseudocode || predictMode"
                   :pseudocode="currentSequence.pseudocode"
                   :cycle="predictAwaitingAnswer ? wireState.cycle - 1 : wireState.cycle"
                   :running
@@ -468,62 +573,95 @@ function goToCycle(targetCycle: number) {
                         Predict Cycle {{ predictCycleIndex + 1 }} of {{ macroCycleCount }}
                       </div>
                       <p class="text-xs text-surface-600 dark:text-surface-300 mt-0.5 leading-snug">
-                        Click the control signals and bus paths that activate next — either below or directly on the diagram.
+                        Select the control signals and exact MUX / R.W values that activate next — below or directly on the diagram.
                       </p>
                     </div>
                     <span class="text-xs font-mono shrink-0 text-surface-500 dark:text-surface-400">
-                      {{ selectedPredictionIds.size }} picked
+                      {{ selectedPredictionValues.size }} picked
                     </span>
                   </div>
 
-                  <div class="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+                  <div class="flex flex-col gap-2.5 max-h-72 overflow-y-auto pr-1">
                     <div v-for="cat in predictionItemsByCategory" :key="cat.id" class="flex flex-col gap-1">
                       <span class="text-[0.68rem] font-semibold uppercase tracking-wider text-surface-500 dark:text-surface-400">
                         {{ cat.label }}
                       </span>
-                      <div class="flex flex-wrap gap-1">
+
+                      <!-- Binary / single-value control signals -->
+                      <div v-if="cat.items.some(i => !i.options)" class="flex flex-wrap gap-1">
                         <button
-                          v-for="item in cat.items"
+                          v-for="item in cat.items.filter(i => !i.options)"
                           :key="item.id"
                           type="button"
                           class="lc3-predict-chip"
                           :class="getPredictionChipClass(item.id)"
                           :disabled="predictRevealed"
-                          :title="predictRevealed && currentExpected.details[item.id] ? `${item.description} — Value: ${currentExpected.details[item.id]}` : item.description"
+                          :title="item.description"
                           @click="togglePredictionItem(item.id)"
                         >
-                          {{ item.label }}<span v-if="predictRevealed && currentExpected.details[item.id]" class="opacity-80">={{ currentExpected.details[item.id] }}</span>
+                          {{ item.label }}
                         </button>
+                      </div>
+
+                      <!-- Multi-value MUX & R.W selectors -->
+                      <div v-if="cat.items.some(i => i.options)" class="flex flex-col gap-1">
+                        <div
+                          v-for="item in cat.items.filter(i => i.options)"
+                          :key="item.id"
+                          class="lc3-predict-mux-row"
+                          :class="getMuxRowClass(item)"
+                          :title="item.description"
+                        >
+                          <span class="lc3-predict-mux-label font-mono">{{ item.label }}</span>
+                          <div class="lc3-predict-mux-options">
+                            <button
+                              v-for="opt in item.options"
+                              :key="opt.value"
+                              type="button"
+                              class="lc3-predict-opt"
+                              :class="getOptionChipClass(item.id, opt.value)"
+                              :disabled="predictRevealed"
+                              :title="`${item.label} = ${opt.label}`"
+                              @click="selectPredictionOption(item.id, opt.value)"
+                            >
+                              {{ opt.shortLabel }}
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
 
                   <div v-if="predictGrade" class="rounded-md px-2.5 py-2 text-xs border" :class="predictGrade.isPerfect ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-800 dark:text-emerald-200' : 'bg-amber-500/12 border-amber-500/35 text-amber-900 dark:text-amber-100'">
-                    <div class="font-semibold flex items-center justify-between gap-2">
+                    <div class="font-semibold flex items-center justify-between gap-2 flex-wrap">
                       <span>{{ predictGrade.isPerfect ? 'Exact match!' : `Score: ${predictGrade.accuracy}%` }}</span>
                       <span class="font-mono text-[0.7rem]">
-                        {{ predictGrade.correct.length }} hit · {{ predictGrade.missed.length }} missed · {{ predictGrade.wrong.length }} extra
+                        {{ predictGrade.correct.length }} hit · {{ predictGrade.missed.length }} missed · {{ predictGrade.wrongValue.length }} wrong val · {{ predictGrade.wrong.length }} extra
                       </span>
+                    </div>
+                    <div v-if="predictGrade.wrongValue.length" class="mt-1 leading-snug">
+                      <strong>Wrong value:</strong>
+                      {{ predictGrade.wrongValue.map(formatWrongValue).join('; ') }}
                     </div>
                     <div v-if="predictGrade.missed.length" class="mt-1 leading-snug">
                       <strong>Missed:</strong>
-                      {{ predictGrade.missed.map(id => currentExpected.details[id] ? `${getPredictionItemLabel(id)} (${currentExpected.details[id]})` : getPredictionItemLabel(id)).join(', ') }}
+                      {{ predictGrade.missed.map(e => formatPredictionEntry(e.id, e.value)).join(', ') }}
                     </div>
                     <div v-if="predictGrade.wrong.length" class="mt-0.5 leading-snug">
                       <strong>Not active:</strong>
-                      {{ predictGrade.wrong.map(id => getPredictionItemLabel(id)).join(', ') }}
+                      {{ predictGrade.wrong.map(e => formatPredictionEntry(e.id, e.value)).join(', ') }}
                     </div>
                   </div>
 
                   <div class="flex flex-wrap gap-1.5 pt-0.5">
                     <template v-if="!predictRevealed">
-                      <Button size="small" :disabled="selectedPredictionIds.size === 0" @click="checkPrediction" class="!py-1.5 !px-3 text-xs">
+                      <Button size="small" :disabled="selectedPredictionValues.size === 0" @click="checkPrediction" class="!py-1.5 !px-3 text-xs">
                         Check Answer
                       </Button>
                       <Button size="small" severity="secondary" outlined @click="revealPredictionAnswer" class="!py-1.5 !px-2.5 text-xs">
                         Reveal
                       </Button>
-                      <Button size="small" severity="secondary" text :disabled="selectedPredictionIds.size === 0" @click="clearPredictionSelection" class="!py-1.5 !px-2 text-xs">
+                      <Button size="small" severity="secondary" text :disabled="selectedPredictionValues.size === 0" @click="clearPredictionSelection" class="!py-1.5 !px-2 text-xs">
                         Clear
                       </Button>
                     </template>
@@ -592,6 +730,15 @@ function goToCycle(targetCycle: number) {
             outlined
           >
             Format
+          </Button>
+          <Button
+            @click="showValues = !showValues"
+            v-tooltip.top="showValues ? 'Hide live hex values & registers' : 'Show live hex values & registers'"
+            :severity="showValues ? 'primary' : 'secondary'"
+            outlined
+            class="whitespace-nowrap"
+          >
+            Values
           </Button>
           <Button
             @click="togglePredictMode"
@@ -663,4 +810,3 @@ function goToCycle(targetCycle: number) {
     </div>
   </div>
 </template>
-
