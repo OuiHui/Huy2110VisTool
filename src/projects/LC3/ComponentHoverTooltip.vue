@@ -18,7 +18,12 @@ const ccBits = computed(() => ccToBits(snapshot.cc));
 </script>
 
 <template>
-  <div class="lc3-hover-card" role="tooltip">
+  <div v-if="data.wire" class="lc3-hover-wire" :class="{ 'is-active': data.wire.active }" role="tooltip">
+    <span class="lc3-hover-wire-dot" aria-hidden="true"></span>
+    <span class="lc3-hover-wire-label">{{ data.wire.label }}</span>
+    <span class="lc3-hover-wire-val font-mono">{{ data.wire.value }}</span>
+  </div>
+  <div v-else class="lc3-hover-card" role="tooltip">
     <div class="lc3-hover-head">
       <div class="min-w-0">
         <div class="lc3-hover-title">{{ data.title }}</div>
@@ -30,8 +35,11 @@ const ccBits = computed(() => ccToBits(snapshot.cc));
     </div>
 
     <div v-if="data.primaryValue" class="lc3-hover-primary font-mono">
-      <span v-if="data.prevValue" class="lc3-hover-prev">{{ data.prevValue }} →</span>
-      <span>{{ data.primaryValue }}</span>
+      <div class="lc3-hover-primary-main">
+        <span v-if="data.prevValue" class="lc3-hover-prev">{{ data.prevValue }} →</span>
+        <span>{{ data.primaryValue }}</span>
+      </div>
+      <span v-if="data.primaryMeta" class="lc3-hover-meta">{{ data.primaryMeta }}</span>
     </div>
 
     <!-- IR 16-bit field breakdown -->
@@ -133,6 +141,13 @@ const ccBits = computed(() => ccToBits(snapshot.cc));
         <span class="lc3-hover-row-label font-mono">{{ r.label }}</span>
         <span class="lc3-hover-row-val font-mono">{{ r.value }}</span>
       </div>
+    </div>
+
+    <!-- Active control signal chips (FSM) -->
+    <div v-if="data.tags?.length" class="lc3-hover-tags">
+      <span v-for="tag in data.tags" :key="tag" class="lc3-hover-tag font-mono">
+        {{ tag }}
+      </span>
     </div>
 
     <div v-if="data.note" class="lc3-hover-note">{{ data.note }}</div>

@@ -48,6 +48,8 @@ import type { Lc3LiveSnapshot, MacroSampleData } from './sampleData';
     const hoveredId = ref<InspectComponentId | null>(null);
     const tooltipX = ref(0);
     const tooltipY = ref(0);
+    let lastClientX = 0;
+    let lastClientY = 0;
     const canInspect = computed(() => Boolean(showLiveValues && liveSample && liveSnapshot));
     const hoveredTooltip = computed(() => {
         if (!canInspect.value || !hoveredId.value || !liveSample || !liveSnapshot) return null;
@@ -81,6 +83,12 @@ import type { Lc3LiveSnapshot, MacroSampleData } from './sampleData';
 
     watch([() => showLiveValues, () => liveSample?.macroKey], () => {
         if (!canInspect.value) clearHoverState();
+    });
+
+    watch(hoveredTooltip, (tip) => {
+        if (tip) {
+            nextTick(() => positionTooltip(lastClientX, lastClientY));
+        }
     });
 
     function positionTooltip(clientX: number, clientY: number) {
@@ -309,6 +317,8 @@ import type { Lc3LiveSnapshot, MacroSampleData } from './sampleData';
             return;
         }
         const target = findInspectTarget(event.target);
+        lastClientX = event.clientX;
+        lastClientY = event.clientY;
         if (target !== hoveredId.value) {
             hoveredId.value = target;
             applyHoverHighlight(target);
@@ -432,7 +442,7 @@ import type { Lc3LiveSnapshot, MacroSampleData } from './sampleData';
         cursor: pointer;
     }
     .lc3-panzoom.is-inspecting {
-        cursor: help;
+        cursor: default;
     }
     .lc3-svg { display:block; width:100%; height:100%; transform-origin: 0 0; }
     .lc3-tooltip-layer {

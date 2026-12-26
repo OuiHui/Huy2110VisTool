@@ -40,13 +40,12 @@ const showNZP = computed(() => ccChanged.value || sample.macroKey === 'BR');
 
     <!-- Active bus readout, cycle equation, and conditional NZP flags -->
     <div class="lc3-live-bar-right">
-      <div class="lc3-live-bus-pill" :class="{ 'is-active': snapshot.busValue !== null }">
+      <div v-if="snapshot.busValue !== null" class="lc3-live-bus-pill is-active">
         <span class="lc3-live-bus-label">BUS</span>
-        <span v-if="snapshot.busValue !== null" class="lc3-live-bus-val font-mono">
+        <span class="lc3-live-bus-val font-mono">
           {{ hex4(snapshot.busValue) }}
           <span class="lc3-live-bus-src">({{ snapshot.busSource }})</span>
         </span>
-        <span v-else class="lc3-live-bus-idle">idle</span>
       </div>
 
       <div v-if="showNZP" class="lc3-nzp-inline" :class="{ 'is-changed': ccChanged }">
