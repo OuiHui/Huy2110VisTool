@@ -34,5 +34,22 @@ export default defineConfig({
       alias: [
           { find: "@", replacement: path.resolve(__dirname, "./src") }
       ]
+  },
+  server: {
+    warmup: {
+      clientFiles: [
+        './src/projects/LC3/Lc3Tool.vue',
+        './src/projects/CallingConvention/CallingConvention.vue',
+      ]
+    }
+  },
+  optimizeDeps: {
+    include: [
+      'primevue/button',
+      'primevue/card',
+      'primevue/divider',
+      'primevue/select',
+      'primevue/slider',
+    ]
   }
 })

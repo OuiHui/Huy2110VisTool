@@ -1,13 +1,38 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteRecordRaw, RouteLocationNormalized } from 'vue-router';
+import { preloadLc3Svg } from './projects/LC3/loadLc3Svg';
 
 // Lazy pages
 const Home = () => import('./pages/Home.vue');
-const Lc3Tool = () => import('./projects/LC3/Lc3Tool.vue');
+const Lc3Tool = () => {
+  preloadLc3Svg();
+  return import('./projects/LC3/Lc3Tool.vue');
+};
 const Lc3CallingConvention = () => import('./projects/CallingConvention/CallingConvention.vue');
 const IeeeApp = () => import('./projects/IEEE/App.vue');
 const KmapApp = () => import('./projects/Kmap/App.vue');
 const PointerInspector = () => import('./projects/Pointers/PointerInspector.vue');
+
+const routeLoaders: Record<string, () => Promise<unknown>> = {
+  '/': Home,
+  '/lc3': Lc3Tool,
+  '/calling-convention': Lc3CallingConvention,
+  '/ieee': IeeeApp,
+  '/kmap': KmapApp,
+  '/pointers': PointerInspector,
+};
+
+const prefetchedRoutes = new Set<string>();
+
+export function prefetchRoute(path: string): void {
+  if (prefetchedRoutes.has(path)) return;
+  const loader = routeLoaders[path];
+  if (!loader) return;
+  prefetchedRoutes.add(path);
+  void loader().catch(() => {
+    prefetchedRoutes.delete(path);
+  });
+}
 
 const routes: RouteRecordRaw[] = [
   { path: '/', component: Home, meta: { title: 'Home' } },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Lc3SvgContent from './Lc3SvgContent.vue';
 
-import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed } from 'vue';
+import { useTemplateRef, onMounted, nextTick, onUnmounted, ref, computed, watch } from 'vue';
 import { findPredictionIdByWireId } from './lc3Prediction';
 
     const top = useTemplateRef<HTMLDivElement>("top");
@@ -251,38 +251,45 @@ import { findPredictionIdByWireId } from './lc3Prediction';
         applyClampedTranslate(translateX.value, translateY.value);
     }
 
-    onMounted(async () => {
-        const attemptCrop = (tries = 0) => {
-            const svg = svgEl.value;
-            if (!svg) return;
-            try {
-                const bbox = svg.getBBox();
-                if ((bbox.width === 0 || bbox.height === 0) && tries < 10) {
-                    requestAnimationFrame(() => attemptCrop(tries + 1));
-                    return;
-                }
-                // Use asymmetric padding so we trim tight on the right while keeping a tiny left gutter
-                const padLeft = 2;   // minimal breathing room
-                const padRight = 0;  // trim flush on the right per user request
-                const padTop = 50;
-                const padBottom = 0;
-                const x = Math.floor(bbox.x - padLeft);
-                const y = Math.floor(bbox.y - padTop);
-                const w = Math.ceil(bbox.width + padLeft + padRight);
-                const h = Math.ceil(bbox.height + padTop + padBottom);
-                svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
-                svg.removeAttribute('height'); // allow responsive height
-                resetPanZoom();
-            } catch (e) {
-                if (tries < 10) requestAnimationFrame(() => attemptCrop(tries + 1));
+    let isUnmounted = false;
+
+    const attemptCrop = (svg: SVGSVGElement, tries = 0) => {
+        if (isUnmounted || svgEl.value !== svg) return;
+        try {
+            const bbox = svg.getBBox();
+            if ((bbox.width === 0 || bbox.height === 0) && tries < 10) {
+                requestAnimationFrame(() => attemptCrop(svg, tries + 1));
+                return;
             }
-        };
+            // Use asymmetric padding so we trim tight on the right while keeping a tiny left gutter
+            const padLeft = 2;   // minimal breathing room
+            const padRight = 0;  // trim flush on the right per user request
+            const padTop = 50;
+            const padBottom = 0;
+            const x = Math.floor(bbox.x - padLeft);
+            const y = Math.floor(bbox.y - padTop);
+            const w = Math.ceil(bbox.width + padLeft + padRight);
+            const h = Math.ceil(bbox.height + padTop + padBottom);
+            svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+            svg.removeAttribute('height'); // allow responsive height
+            resetPanZoom();
+        } catch (e) {
+            if (tries < 10) requestAnimationFrame(() => attemptCrop(svg, tries + 1));
+        }
+    };
+
+    watch(svgEl, async (svg) => {
+        if (!svg) return;
         await nextTick();
-        attemptCrop();
+        attemptCrop(svg);
+    }, { immediate: true });
+
+    onMounted(() => {
         window.addEventListener('resize', handleResize);
     });
 
     onUnmounted(() => {
+        isUnmounted = true;
         window.removeEventListener('resize', handleResize);
     });
 </script>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import FeedbackForm from '../components/FeedbackForm.vue';
+import { prefetchRoute } from '../router';
 
 const projects = [
   { path: '/ieee', title: 'IEEE 754 Floating Point', desc: 'Visualize the mathematics and representation of floating point conversion' },
@@ -32,6 +33,8 @@ const filtered = computed(() => projects);
           :key="p.path"
           :to="p.path"
           class="project-card"
+          @pointerenter="prefetchRoute(p.path)"
+          @focus="prefetchRoute(p.path)"
         >
           <div class="card-body">
             <h3 class="card-title">{{ p.title }}</h3>
